@@ -566,7 +566,8 @@ export function createTenantStore(pool: Pool): TenantStore {
            FROM restaurant_tables t
            JOIN dining_areas a ON a.id = t.dining_area_id
            WHERE a.restaurant_id = $1 AND t.id = ANY($2::uuid[]) AND t.active
-           ORDER BY t.id`,
+           ORDER BY t.id
+           FOR UPDATE OF t`,
           [restaurantId, input.tableIds],
         );
         if (tables.rowCount !== input.tableIds.length) {
@@ -729,7 +730,8 @@ export function createTenantStore(pool: Pool): TenantStore {
              WHERE area.restaurant_id = $1
                AND table_record.id = ANY($2::uuid[])
                AND table_record.active
-             ORDER BY table_record.id`,
+             ORDER BY table_record.id
+             FOR UPDATE OF table_record`,
             [current.restaurant_id, input.tableIds],
           );
           if (tables.rowCount !== input.tableIds.length || input.tableIds.length === 0) {
