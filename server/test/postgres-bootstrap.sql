@@ -26,3 +26,12 @@ STABLE
 AS $function$
   SELECT NULLIF(current_setting('request.jwt.claim.sub', true), '')::uuid;
 $function$;
+
+DO $$
+BEGIN
+  IF current_user <> 'postgres'
+     AND NOT pg_has_role(current_user, 'authenticated', 'SET') THEN
+    EXECUTE format('GRANT authenticated TO %I WITH SET TRUE', current_user);
+  END IF;
+END
+$$;

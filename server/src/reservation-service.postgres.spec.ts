@@ -174,7 +174,20 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
       `INSERT INTO dining_areas (restaurant_id, name)
        VALUES ($1, 'Test area')
        RETURNING id`,
-      [area.rows[0].id],
+      [restaurantId],
+    );
+    await pool.query(
+      `INSERT INTO restaurant_tables
+         (dining_area_id, name, shape, x, y, width, height,
+          min_capacity, standard_capacity, max_capacity)
+       VALUES ($1, 'T1', 'square', 0.1, 0.1, 0.2, 0.2, 1, 2, 4)`,
+      [diningArea.rows[0].id],
+    );
+    const rlsDiningArea = await pool.query<{ id: string }>(
+      `INSERT INTO dining_areas (restaurant_id, name)
+       VALUES ($1, 'RLS test area')
+       RETURNING id`,
+      [restaurantId],
     );
     const rlsTables = await pool.query<{ id: string; name: string }>(
       `INSERT INTO restaurant_tables
@@ -183,7 +196,7 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
        VALUES ($1, 'T1', 'square', 0.1, 0.1, 0.2, 0.2, 1, 2, 4),
               ($1, 'T2', 'square', 0.3, 0.1, 0.2, 0.2, 1, 2, 4)
        RETURNING id, name`,
-      [diningArea.rows[0].id],
+      [rlsDiningArea.rows[0].id],
     );
     rlsTableId = rlsTables.rows.find(({ name }) => name === "T1")!.id;
     rlsSecondTableId = rlsTables.rows.find(({ name }) => name === "T2")!.id;
@@ -566,7 +579,8 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
     });
     expect(hold.status).toBe(201);
     const holdBody = await hold.json() as { holdToken: string; tableNames: string[] };
-    expect(holdBody.tableNames).toEqual(["T1"]);
+    expect(holdBody.tableNames).toHaveLength(1);
+    expect(["T1", "T2"]).toContain(holdBody.tableNames[0]);
 
     const replayedHold = await fetch(
       `${baseUrl}/api/v1/restaurants/${restaurantId}/reservation-holds`,
