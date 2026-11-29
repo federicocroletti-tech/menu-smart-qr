@@ -26,14 +26,14 @@ Stati: [ ] da fare · [~] in corso · [x] fatto
 - Repo esistenti riusabili: whatsapp-bot (API Meta Node.js, per la fase 2 WhatsApp), local-demand-radar, moto-route-planner, taxi-opportunity-radar, stock-deep-alert, crypto-deep-alert (possibile canale Telegram condiviso)
 
 ## Fase 1 (in corso): Menu Smart QR, mappa + prenotazione WhatsApp
-- [~] msq-map: mappa Google Maps + "Portami lì"
+- [x] msq-map: mappa Google Maps lazy + "Portami lì" (CR-02)
 - [ ] msq-whatsapp: prenotazione/ordine via WhatsApp (link wa.me, fase 1 senza API a pagamento)
 - [ ] msq-tests: test e verifica build/lint
 
 ### Decisioni di design
-- Config per cliente in `client.json`: `location { address, lat, lng, placeId, mapsUrl, openingHours }`,
-  `whatsapp { phone (E.164), enableReservation, defaultMessage }`, flag `enableMap`.
-- Mappa: embed lazy (nessuna chiave per l'embed semplice; chiave Maps Embed API se serve il marker custom). Restringere la chiave per referrer HTTP.
+- Config per cliente in `client.json`: `contacts.location { address, lat, lng, placeId, mapsUrl, openingHours }`,
+  `whatsapp { phone (E.164), enableReservation, defaultMessage }`, flag `settings.featureFlags.enableMap`.
+- Mappa: embed lazy via IntersectionObserver e senza chiave API; il link "Portami lì" apre le indicazioni Google Maps.
 - WhatsApp fase 1: `https://wa.me/<numero>?text=<messaggio url-encoded>`. Nessun dato salvato lato server (GDPR).
 - Tutti i testi nei file i18n it/en/fr/de.
 
@@ -79,5 +79,6 @@ Stati: [ ] da fare · [~] in corso · [x] fatto
 - 2026-11-11: roadmap creata, 21 task inseriti. Avviata la Fase 1 (Menu Smart QR).
 - 2026-11-11: analizzato il codice di menu-smart-qr (Angular 22, ContactBar con wa.me e mapsUrl già presenti; nessuna modifica al codice ancora). Creati i repo ristoratore-telegram-bot e local-pack con README. Monitor Reddit spostato come estensione di it-lead-radar.
 - 2026-11-11 (chiusura giornata): nessun codice applicativo modificato. Repo nuovi pubblicati su main, roadmap versionata in questo file (copia di lavoro anche nella cartella di sessione Copilot). Nessun branch o PR aperto.
+- 2026-11-29: CR-02 implementato; component standalone con embed differito, fallback e indicazioni senza chiave Maps.
 - Per ripartire: `cd C:\Progetti\menu-smart-qr; npm install; npm test`, poi usare i prompt P1 e P2 (mappa e WhatsApp). Task `msq-map` in corso, `msq-whatsapp` da fare.
 - Prossimo passo: implementare mappa (embed senza chiave + directions) e form prenotazione WhatsApp in menu-smart-qr (util con spec, componenti RestaurantMap e ReservationForm, flag showMap/enableReservations, i18n it/en/fr/de). node_modules non ancora installato (serve npm install).

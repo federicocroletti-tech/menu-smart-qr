@@ -30,6 +30,15 @@
       "fr": "Via Toledo 120, Naples",
       "de": "Via Toledo 120, Neapel"
     },
+    "location": {
+      "address": {
+        "it": "Via Toledo 120, Napoli",
+        "en": "Via Toledo 120, Naples",
+        "fr": "Via Toledo 120, Naples",
+        "de": "Via Toledo 120, Neapel"
+      },
+      "mapsUrl": "https://maps.google.com/?q=Via+Toledo+120+Napoli"
+    },
     "mapsUrl": "https://maps.google.com/?q=Via+Toledo+120+Napoli"
   },
   "openingHours": [
@@ -123,7 +132,8 @@
       "enableDescriptions": true,
       "enableOrders": true,
       "enableReservations": false,
-      "showPromotion": true
+      "showPromotion": true,
+      "enableMap": true
     }
   },
   "reservations": {

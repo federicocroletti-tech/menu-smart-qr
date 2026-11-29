@@ -16,7 +16,7 @@ Offrire una demo professionale, responsive e multilingua configurabile per più 
 - SEO base (title, description, Open Graph, canonical, JSON-LD)
 - Ricerca e filtri menu
 - Sezioni consigliati, categorie dinamiche, contatti e orari
-- Mappa Google Maps nel footer, caricata su richiesta e configurabile per cliente con `contacts.mapsUrl` e il flag `showMap` (attiva se omesso, disattivata con `false`)
+- Mappa Google Maps caricata solo quando il locale entra nel viewport; configurabile con `contacts.location` e `settings.featureFlags.enableMap`
 - Immagini dei piatti lazy e opzionali tramite `imageUrl`, `imageAlt` e `showImages`
 - Ricerca senza distinzione di accenti in nomi, descrizioni, ingredienti, tag, note e codici; filtri disponibilità/categorie e ripristino filtri
 - Carrello per ristorante persistito localmente, con totale, quantità accessibili e invio WhatsApp
@@ -309,6 +309,18 @@ Apri il file della categoria e aggiorna il blocco item:
   3. inglese
   4. primo valore disponibile
   5. stringa vuota
+
+## Mappa del locale
+
+La mappa è facoltativa e viene mostrata solo quando `settings.featureFlags.enableMap`
+è `true` e `contacts.location.mapsUrl` contiene un URL Google Maps HTTPS valido.
+`contacts.location` può includere `address`, `lat`, `lng`, `placeId`, `mapsUrl` e
+`openingHours`; gli indirizzi e gli orari già presenti in `contacts.address` e
+`openingHours` restano compatibili. Il riquadro usa `IntersectionObserver` e
+`loading="lazy"` per rimandare la creazione/caricamento dell'embed fino a quando
+la mappa si avvicina al viewport. Il collegamento alle indicazioni apre Google
+Maps in una nuova scheda. L'embed standard non richiede una chiave Maps; non
+inserire chiavi API non ristrette nel client.
 
 ## Cambiare colori e tema
 

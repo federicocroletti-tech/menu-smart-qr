@@ -39,6 +39,7 @@ import { SearchFilterComponent } from "../../components/search-filter/search-fil
 import { OrderCartComponent } from "../../components/order-cart/order-cart.component";
 import { ReservationPanelComponent } from "../../components/reservation-panel/reservation-panel.component";
 import { PromotionBannerComponent } from "../../components/promotion-banner/promotion-banner.component";
+import { RestaurantMapComponent } from "../../components/restaurant-map/restaurant-map.component";
 import { OrderCartService } from "../../../../core/services/order-cart.service";
 
 @Component({
@@ -54,6 +55,7 @@ import { OrderCartService } from "../../../../core/services/order-cart.service";
     OrderCartComponent,
     ReservationPanelComponent,
     PromotionBannerComponent,
+    RestaurantMapComponent,
     CategoryNavComponent,
     MenuSectionComponent,
     ContactBarComponent,

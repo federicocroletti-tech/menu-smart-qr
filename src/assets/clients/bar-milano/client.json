@@ -28,6 +28,15 @@
       "fr": "Corso Buenos Aires 42, Milan",
       "de": "Corso Buenos Aires 42, Mailand"
     },
+    "location": {
+      "address": {
+        "it": "Corso Buenos Aires 42, Milano",
+        "en": "Corso Buenos Aires 42, Milan",
+        "fr": "Corso Buenos Aires 42, Milan",
+        "de": "Corso Buenos Aires 42, Mailand"
+      },
+      "mapsUrl": "https://maps.google.com/?q=Corso+Buenos+Aires+42+Milano"
+    },
     "mapsUrl": "https://maps.google.com/?q=Corso+Buenos+Aires+42+Milano",
     "social": {
       "instagram": "https://instagram.com/barmilano"
@@ -76,7 +85,8 @@
       "enableLanguageSelector": true,
       "enableDishCodes": true,
       "enablePrices": true,
-      "enableDescriptions": true
+      "enableDescriptions": true,
+      "enableMap": true
     }
   },
   "notes": {

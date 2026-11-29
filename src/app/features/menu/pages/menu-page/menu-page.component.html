@@ -9,6 +9,7 @@
     <app-error-state (retry)="onRetry()" />
   } @else if (client) {
     <app-restaurant-header [client]="client" />
+    <app-restaurant-map [client]="client" />
 
     @if (isOffline) {
       <p class="offline-notice" role="status" aria-live="polite">
@@ -113,7 +114,7 @@
     <app-footer-info
       [client]="client"
       [showOpeningHours]="featureFlags['showOpeningHours'] ?? true"
-      [showMap]="featureFlags['showMap'] ?? true"
+      [showMap]="false"
     />
 
     @if (featureFlags["enableOrders"]) {

@@ -25,11 +25,21 @@ export interface ClientContacts {
   website?: string;
   address?: LocalizedText;
   mapsUrl?: string;
+  location?: ClientLocation;
   social?: {
     facebook?: string;
     instagram?: string;
     tiktok?: string;
   };
+}
+
+export interface ClientLocation {
+  address?: LocalizedText;
+  lat?: number;
+  lng?: number;
+  placeId?: string;
+  mapsUrl?: string;
+  openingHours?: OpeningHourDay[];
 }
 
 export interface OpeningHourSlot {
@@ -57,6 +67,7 @@ export interface ClientFeatureFlags {
   enableRecommended?: boolean;
   enableCategoryNav?: boolean;
   enableAllergenList?: boolean;
+  enableMap?: boolean;
   showMap?: boolean;
   [flag: string]: boolean | undefined;
 }

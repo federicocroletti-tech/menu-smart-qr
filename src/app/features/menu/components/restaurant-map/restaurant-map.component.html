@@ -1,0 +1,38 @@
+@if (isAvailable) {
+  <section class="restaurant-map" #mapViewport>
+    <div class="map-heading">
+      <h2>{{ translationService.translate('mapTitle') }}</h2>
+      @if (directionsUrl; as url) {
+        <a
+          class="directions-link"
+          [href]="url"
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {{ translationService.translate('takeMeThere') }}
+        </a>
+      }
+    </div>
+
+    @if (mapLoading) {
+      <p class="map-status" role="status" aria-live="polite">
+        {{ translationService.translate('mapLoading') }}
+      </p>
+    }
+    @if (mapError) {
+      <p class="map-status" role="status" aria-live="polite">
+        {{ translationService.translate('mapError') }}
+      </p>
+    }
+    @if (mapRequested && !mapError && mapEmbedUrl) {
+      <iframe
+        [src]="mapEmbedUrl"
+        [title]="translationService.translate('mapTitle')"
+        loading="lazy"
+        referrerpolicy="no-referrer-when-downgrade"
+        (load)="onMapLoad()"
+        (error)="onMapError()"
+      ></iframe>
+    }
+  </section>
+}

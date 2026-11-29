@@ -3,10 +3,12 @@
     <div class="contact-column">
       <h2>{{ translationService.translate('contacts') }}</h2>
 
-      @if (client.contacts.address) {
+      @if (client.contacts.location?.address || client.contacts.address) {
         <p>
-          <strong>Address:</strong>
-          <span>{{ client.contacts.address | localizedText }}</span>
+          <strong>{{ translationService.translate('address') }}:</strong>
+          <span>
+            {{ (client.contacts.location?.address ?? client.contacts.address) | localizedText }}
+          </span>
         </p>
       }
       @if (showMap && directionsUrl) {
@@ -88,7 +90,9 @@
     </div>
 
     @if (showOpeningHours) {
-      <app-opening-hours [openingHours]="client.openingHours" />
+      <app-opening-hours
+        [openingHours]="client.contacts.location?.openingHours ?? client.openingHours"
+      />
     }
   </section>
 
