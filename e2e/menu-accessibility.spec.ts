@@ -52,6 +52,8 @@ async function mockRestaurantContent(): Promise<object> {
       reservations: {
         ...reservations,
         enabled: true,
+        bookingTermsVersion: "booking-terms-v1",
+        privacyNoticeVersion: "privacy-notice-v1",
       },
     },
     allergens,

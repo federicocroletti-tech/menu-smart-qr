@@ -131,16 +131,16 @@
       "enablePrices": true,
       "enableDescriptions": true,
       "enableOrders": true,
-      "enableReservations": false,
+      "enableReservations": true,
       "showPromotion": true,
       "enableMap": true
     }
   },
   "reservations": {
     "enabled": false,
-    "bookingTermsUrl": "https://menu-smart-qr.onrender.com/legal/demo-booking-terms.html",
+    "bookingTermsUrl": "/legal/demo-booking-terms.html",
     "bookingTermsVersion": "demo-reservation-terms-v1",
-    "privacyNoticeUrl": "https://menu-smart-qr.onrender.com/legal/demo-privacy-notice.html",
+    "privacyNoticeUrl": "/legal/demo-privacy-notice.html",
     "privacyNoticeVersion": "demo-privacy-notice-v1",
     "minimumPartySize": 1,
     "maximumPartySize": 20
