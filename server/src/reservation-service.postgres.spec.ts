@@ -382,6 +382,13 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
       ),
     )).rejects.toMatchObject({ code: "42501" });
 
+    await expect(withAuthenticatedUser(pool, rlsOwnerId, (client) =>
+      client.query(
+        "UPDATE restaurant_tables SET id = id WHERE id = $1",
+        [rlsTableId],
+      ),
+    )).rejects.toMatchObject({ code: "42501" });
+
     const manualRequest = {
       startsAt: new Date(`${reservationDate}T21:00:00.000Z`),
       endsAt: new Date(`${reservationDate}T22:00:00.000Z`),

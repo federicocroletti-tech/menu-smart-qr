@@ -13,6 +13,7 @@ const migrationNames = [
   "007_reservation_modification_idempotency.sql",
   "008_reservation_revision.sql",
   "009_disable_demo_reservations.sql",
+  "010_restaurant_table_lock_privilege.sql",
 ];
 
 async function migrate(): Promise<void> {
