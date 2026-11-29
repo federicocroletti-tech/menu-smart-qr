@@ -13,6 +13,7 @@ import {
   canTransitionReservation,
   type ReservationStatus,
 } from "./domain/reservations";
+import { lockReservationTables } from "./reservation-table-lock";
 
 export class ReservationError extends Error {
   constructor(
@@ -149,17 +150,11 @@ export async function modifyReservation(
       throw new ReservationError(409, "No table is available for the requested change");
     }
 
-    const lockedTables = await client.query<{ id: string }>(
-      `SELECT id
-       FROM restaurant_tables
-       WHERE id = ANY($1::uuid[])
-       ORDER BY id
-       FOR UPDATE`,
-      [selected.tableIds],
+    await lockReservationTables(
+      client,
+      reservation.restaurant_id,
+      selected.tableIds,
     );
-    if (lockedTables.rowCount !== selected.tableIds.length) {
-      throw new ReservationError(409, "A selected table is no longer available");
-    }
     const currentAvailability = await findAvailability(
       client,
       {
@@ -493,17 +488,11 @@ export async function createReservationHold(
       throw new ReservationError(409, "The selected table is no longer available");
     }
 
-    const lockedTables = await client.query<{ id: string }>(
-      `SELECT id
-       FROM restaurant_tables
-       WHERE id = ANY($1::uuid[])
-       ORDER BY id
-       FOR UPDATE`,
-      [selected.tableIds],
+    await lockReservationTables(
+      client,
+      request.restaurantId,
+      selected.tableIds,
     );
-    if (lockedTables.rowCount !== selected.tableIds.length) {
-      throw new ReservationError(409, "A selected table is no longer available");
-    }
 
     const currentAvailability = await findAvailability(client, request);
     const stillAvailable = currentAvailability.tableSets.some((candidate) =>

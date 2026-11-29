@@ -335,7 +335,8 @@ export async function findAvailability(
            )
            AND c.starts_at < $3
            AND c.ends_at > $2
-       )`,
+       )
+     ORDER BY t.name, t.id`,
     [request.restaurantId, timing.startsAt, timing.endsAt],
   );
 

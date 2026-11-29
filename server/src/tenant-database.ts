@@ -7,6 +7,7 @@ import {
   reservationStatuses,
   type ReservationStatus,
 } from "./domain/reservations";
+import { lockReservationTables } from "./reservation-table-lock";
 
 export const restaurantMemberRoleSchema = z.enum(["owner", "admin", "staff"]);
 export type RestaurantMemberRole = z.infer<typeof restaurantMemberRoleSchema>;
@@ -521,9 +522,10 @@ export function createTenantStore(pool: Pool): TenantStore {
           return null;
         }
 
+        await lockReservationTables(client, restaurantId, input.tableIds);
         await client.query(
           "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
-          [`staff-reservation\u0000${restaurantId}\u0000${input.idempotencyKey}`],
+          [JSON.stringify(["staff-reservation", restaurantId, input.idempotencyKey])],
         );
         const requestHash = createHash("sha256")
           .update(JSON.stringify({
@@ -566,8 +568,7 @@ export function createTenantStore(pool: Pool): TenantStore {
            FROM restaurant_tables t
            JOIN dining_areas a ON a.id = t.dining_area_id
            WHERE a.restaurant_id = $1 AND t.id = ANY($2::uuid[]) AND t.active
-           ORDER BY t.id
-           FOR UPDATE OF t`,
+           ORDER BY t.id`,
           [restaurantId, input.tableIds],
         );
         if (tables.rowCount !== input.tableIds.length) {
@@ -600,12 +601,13 @@ export function createTenantStore(pool: Pool): TenantStore {
               party_size_initial, party_size_current, starts_at, ends_at,
               idempotency_key, idempotency_request_hash, cancellation_deadline)
            VALUES (
-             $1, $2, 'confirmed', 'restaurant_assigned', $3, $3, $4, $5, $6, $7,
+             $1, $2, 'confirmed', 'restaurant_assigned', $3, $3,
+             $4::timestamptz, $5, $6, $7,
              CASE
                WHEN (SELECT cancellation_notice_minutes
                      FROM availability_rules WHERE restaurant_id = $1) IS NULL
                  THEN NULL
-               ELSE $4 - make_interval(mins => (
+               ELSE $4::timestamptz - make_interval(mins => (
                  SELECT cancellation_notice_minutes
                  FROM availability_rules WHERE restaurant_id = $1
                ))
@@ -695,6 +697,17 @@ export function createTenantStore(pool: Pool): TenantStore {
         if (current.revision !== input.expectedRevision) {
           throw new TenantStoreError(412, "Reservation was modified by another request");
         }
+        const previousTableIds = await client.query<{ table_id: string }>(
+          `SELECT table_id::text
+           FROM reservation_tables
+           WHERE reservation_id = $1
+           ORDER BY table_id`,
+          [reservationId],
+        );
+        await lockReservationTables(client, current.restaurant_id, [
+          ...previousTableIds.rows.map(({ table_id }) => table_id),
+          ...(input.tableIds ?? []),
+        ]);
 
         const previousStatus = reservationStatusSchema.parse(current.status);
         const nextStatus = input.status ?? previousStatus;
@@ -730,8 +743,7 @@ export function createTenantStore(pool: Pool): TenantStore {
              WHERE area.restaurant_id = $1
                AND table_record.id = ANY($2::uuid[])
                AND table_record.active
-             ORDER BY table_record.id
-             FOR UPDATE OF table_record`,
+             ORDER BY table_record.id`,
             [current.restaurant_id, input.tableIds],
           );
           if (tables.rowCount !== input.tableIds.length || input.tableIds.length === 0) {
@@ -748,8 +760,7 @@ export function createTenantStore(pool: Pool): TenantStore {
              FROM reservation_tables rt
              JOIN restaurant_tables t ON t.id = rt.table_id
              WHERE rt.reservation_id = $1
-             ORDER BY t.id
-             FOR UPDATE OF t`,
+             ORDER BY t.id`,
             [reservationId],
           );
           assignedTables = currentTables.rows;
@@ -782,13 +793,14 @@ export function createTenantStore(pool: Pool): TenantStore {
 
         const updated = await client.query<{ revision: number }>(
           `UPDATE reservations
-           SET status = $2::reservation_status, starts_at = $3, ends_at = $4,
+           SET status = $2::reservation_status, starts_at = $3::timestamptz,
+               ends_at = $4,
                party_size_current = $5,
                cancellation_deadline = CASE
                  WHEN (SELECT cancellation_notice_minutes
                        FROM availability_rules WHERE restaurant_id = $6) IS NULL
                    THEN NULL
-                 ELSE $3 - make_interval(mins => (
+                 ELSE $3::timestamptz - make_interval(mins => (
                    SELECT cancellation_notice_minutes
                    FROM availability_rules WHERE restaurant_id = $6
                  ))
@@ -886,13 +898,13 @@ export function createTenantStore(pool: Pool): TenantStore {
            JOIN restaurant_memberships m
              ON m.restaurant_id = a.restaurant_id AND m.user_id = $1
              AND m.role IN ('owner', 'admin')
-           WHERE a.restaurant_id = $2 AND t.id = $3
-           FOR UPDATE OF t`,
+           WHERE a.restaurant_id = $2 AND t.id = $3`,
           [userId, restaurantId, tableId],
         );
         if (!table.rowCount) {
           return null;
         }
+        await lockReservationTables(client, restaurantId, [tableId]);
         const occupied = await client.query(
           `SELECT 1
            FROM reservation_tables rt
