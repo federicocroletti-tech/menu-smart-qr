@@ -47,8 +47,7 @@ nella console del progetto, non è deducibile dal codice.
   la copertura non verifica ancora ogni endpoint di lettura/scrittura tenant.
 - `render.yaml` descrive un sito statico e un'API su Render; usa un solo set di
   risorse configurato e non definisce ambienti staging separati.
-- La CI esegue test frontend e build mobile. Sono stati aggiunti controlli CI
-  per la build e i test dell'API.
+- La CI esegue test frontend/backend, build mobile e audit npm delle dipendenze.
 
 ## Architettura obiettivo
 
@@ -106,8 +105,8 @@ Regole operative:
   il sito statico non lo abilita finché la chiave pubblicabile non è impostata
   nell'ambiente Render.
 
-**Gate:** CI fallisce su errore TypeScript o test backend/frontend e passa
-integralmente prima di ogni merge.
+**Gate:** CI fallisce su errore TypeScript, vulnerabilità npm high/critical o
+test backend/frontend e passa integralmente prima di ogni merge.
 
 ### Fase 1 — Confini tenant e ruoli
 

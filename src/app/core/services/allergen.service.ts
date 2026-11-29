@@ -19,12 +19,14 @@ export class AllergenService {
       switchMap((restaurantId) =>
         this.contentApi
           .getRestaurantContent(restaurantId)
-          .pipe(map((content) => content.allergens)),
+          .pipe(
+            map((content) => content.allergens),
+            catchError((error: unknown) => {
+              console.error('Failed to load allergens:', error);
+              return of([]);
+            }),
+          ),
       ),
-      catchError((error: unknown) => {
-        console.error('Failed to load allergens:', error);
-        return of([]);
-      }),
       shareReplay(1),
     );
   }

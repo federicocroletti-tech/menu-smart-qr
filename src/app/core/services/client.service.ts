@@ -19,12 +19,14 @@ export class ClientService {
       switchMap((restaurantId) =>
         this.contentApi
           .getRestaurantContent(restaurantId)
-          .pipe(map((content) => content.client)),
+          .pipe(
+            map((content) => content.client),
+            catchError((error: unknown) => {
+              console.error('Failed to load client data:', error);
+              return of(null);
+            }),
+          ),
       ),
-      catchError((error: unknown) => {
-        console.error('Failed to load client data:', error);
-        return of(null);
-      }),
       shareReplay(1),
     );
   }

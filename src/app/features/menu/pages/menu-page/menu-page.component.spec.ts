@@ -13,16 +13,16 @@ import { ThemeService } from '../../../../core/services/theme.service';
 import { TranslationService } from '../../../../core/services/translation.service';
 import { MenuPageComponent } from './menu-page.component';
 
-function createClient(): Client {
+function createClient(id = 'demo', name = 'Demo'): Client {
   return {
-    id: 'demo',
-    name: 'Demo',
+    id,
+    name,
     type: 'restaurant',
     description: { it: 'Descrizione' },
     theme: {},
     contacts: {},
     openingHours: [],
-    seo: { title: { it: 'Demo' }, description: { it: 'Demo SEO' } },
+    seo: { title: { it: name }, description: { it: `${name} SEO` } },
     settings: {
       defaultLanguage: 'it',
       enabledLanguages: ['it', 'en', 'fr', 'de'],
@@ -108,6 +108,53 @@ describe('MenuPageComponent', () => {
 
     expect(fixture.componentInstance.loading).toBe(false);
     expect(fixture.componentInstance.hasError).toBe(true);
+  });
+
+  it('switches menu content when the selected tenant changes', async () => {
+    const activeRestaurant$ = new BehaviorSubject('bar-milano');
+    const client$ = new BehaviorSubject<Client | null>(
+      createClient('bar-milano', 'Bar Milano'),
+    );
+    const categories$ = new BehaviorSubject<MenuCategory[]>([]);
+    const allergens$ = new BehaviorSubject<Allergen[]>([]);
+    const language$ = new BehaviorSubject<'it' | 'en' | 'fr' | 'de'>('it');
+
+    await TestBed.configureTestingModule({
+      imports: [MenuPageComponent],
+      providers: [
+        {
+          provide: AppConfigService,
+          useValue: { getActiveClient: () => activeRestaurant$.asObservable() },
+        },
+        { provide: ClientService, useValue: { getClient: () => client$.asObservable() } },
+        { provide: MenuService, useValue: { getMenuCategories: () => categories$.asObservable() } },
+        { provide: AllergenService, useValue: { getAllergens: () => allergens$.asObservable() } },
+        {
+          provide: TranslationService,
+          useValue: {
+            currentLanguage: language$.asObservable(),
+            getCurrentLanguage: () => 'it',
+            translate: (value: string) => value,
+            getLocalizedValue: (value?: Record<string, string>) => value?.['it'] ?? '',
+            getSupportedLanguages: () => ['it', 'en', 'fr', 'de'],
+            setLanguage: () => {},
+          },
+        },
+        { provide: ThemeService, useValue: { applyTheme: () => {} } },
+        { provide: SeoService, useValue: { applySeo: () => {} } },
+      ],
+    }).compileComponents();
+
+    const fixture = TestBed.createComponent(MenuPageComponent);
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.componentInstance.client?.id).toBe('bar-milano');
+
+    activeRestaurant$.next('the-corner-pub');
+    client$.next(createClient('the-corner-pub', 'The Corner Pub'));
+
+    expect(fixture.componentInstance.client?.id).toBe('the-corner-pub');
+    expect(fixture.componentInstance.loading).toBe(false);
   });
 
   it('keeps categories visible when the search matches their localized name', async () => {
