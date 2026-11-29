@@ -14,6 +14,13 @@ export const featureRoutes: Routes = [
           ),
       },
       {
+        path: "r/:restaurantSlug",
+        loadComponent: () =>
+          import("./menu/pages/menu-page/menu-page.component").then(
+            (module) => module.MenuPageComponent,
+          ),
+      },
+      {
         path: "",
         loadComponent: () =>
           import("./menu/pages/menu-page/menu-page.component").then(

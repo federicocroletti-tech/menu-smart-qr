@@ -7,12 +7,23 @@ import {
   OnInit,
   inject,
 } from "@angular/core";
-import { Subject, finalize, forkJoin, takeUntil, timeout } from "rxjs";
+import {
+  Subject,
+  combineLatest,
+  distinctUntilChanged,
+  filter,
+  switchMap,
+  take,
+  takeUntil,
+  tap,
+  timeout,
+} from "rxjs";
 
 import type { Allergen } from "../../../../core/models/allergen.model";
 import type { Client } from "../../../../core/models/client.model";
 import type { MenuCategory } from "../../../../core/models/menu.model";
 import { AllergenService } from "../../../../core/services/allergen.service";
+import { AppConfigService } from "../../../../core/services/app-config.service";
 import { ClientService } from "../../../../core/services/client.service";
 import { MenuService } from "../../../../core/services/menu.service";
 import { RestaurantContentApiService } from "../../../../core/services/restaurant-content-api.service";
@@ -83,6 +94,7 @@ export class MenuPageComponent implements OnInit, OnDestroy {
   isOffline = typeof navigator !== 'undefined' && !navigator.onLine;
 
   constructor(
+    private readonly appConfigService: AppConfigService,
     private readonly clientService: ClientService,
     private readonly menuService: MenuService,
     private readonly allergenService: AllergenService,
@@ -228,26 +240,36 @@ export class MenuPageComponent implements OnInit, OnDestroy {
   }
 
   private loadPageData(): void {
-    this.loading = true;
-    this.hasError = false;
-
-    forkJoin({
-      client: this.clientService.getClient(),
-      categories: this.menuService.getMenuCategories(),
-      allergens: this.allergenService.getAllergens(),
-    })
+    this.appConfigService
+      .getActiveClient()
       .pipe(
-        takeUntil(this.destroy$),
-        timeout(10000),
-        finalize(() => {
-          this.loading = false;
-          this.cdr.markForCheck();
+        distinctUntilChanged(),
+        tap(() => {
+          this.loading = true;
+          this.hasError = false;
         }),
+        switchMap((restaurantId) =>
+          combineLatest({
+            client: this.clientService.getClient(),
+            categories: this.menuService.getMenuCategories(),
+            allergens: this.allergenService.getAllergens(),
+          }).pipe(
+            filter(
+              ({ client }) =>
+                client === null || client.id === restaurantId,
+            ),
+            take(1),
+            timeout(10000),
+          ),
+        ),
+        takeUntil(this.destroy$),
       )
       .subscribe({
         next: ({ client, categories, allergens }) => {
+          this.loading = false;
           if (!client) {
             this.hasError = true;
+            this.cdr.markForCheck();
             return;
           }
 
@@ -261,9 +283,12 @@ export class MenuPageComponent implements OnInit, OnDestroy {
             client,
             this.translationService.getCurrentLanguage(),
           );
+          this.cdr.markForCheck();
         },
         error: () => {
+          this.loading = false;
           this.hasError = true;
+          this.cdr.markForCheck();
         },
       });
   }

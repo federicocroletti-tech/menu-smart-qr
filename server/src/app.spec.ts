@@ -211,6 +211,50 @@ describe("reservation API request handling", () => {
     await pool.end();
   });
 
+  it("reports database outages as unavailable to readiness probes", async () => {
+    let databaseAvailable = true;
+    const healthPool = {
+      async query() {
+        if (!databaseAvailable) {
+          throw new Error("database unavailable");
+        }
+        return { rows: [] };
+      },
+    } as unknown as Pool;
+    const healthServer = createApp(
+      healthPool,
+      tokenVerifier,
+      tenantStore,
+      contentStore,
+    ).listen(0);
+    await once(healthServer, "listening");
+    const address = healthServer.address();
+    if (!address || typeof address === "string") {
+      throw new Error("Health test server did not bind to a TCP port");
+    }
+
+    try {
+      const readyResponse = await fetch(
+        `http://127.0.0.1:${address.port}/health/ready`,
+      );
+      expect(readyResponse.status).toBe(200);
+      await expect(readyResponse.json()).resolves.toEqual({ status: "ready" });
+
+      databaseAvailable = false;
+      const unavailableResponse = await fetch(
+        `http://127.0.0.1:${address.port}/health/ready`,
+      );
+      expect(unavailableResponse.status).toBe(503);
+      await expect(unavailableResponse.json()).resolves.toEqual({
+        status: "unavailable",
+      });
+    } finally {
+      await new Promise<void>((resolve, reject) => {
+        healthServer.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+  });
+
   it("rejects malformed availability query values before database access", async () => {
     const response = await fetch(
       `${baseUrl}/api/v1/restaurants/demo/availability?date=2026-02-31&time=25%3A99&partySize=2`,

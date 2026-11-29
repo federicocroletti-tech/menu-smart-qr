@@ -5,6 +5,7 @@ import type { Allergen } from '../../../../core/models/allergen.model';
 import type { Client } from '../../../../core/models/client.model';
 import type { MenuCategory } from '../../../../core/models/menu.model';
 import { AllergenService } from '../../../../core/services/allergen.service';
+import { AppConfigService } from '../../../../core/services/app-config.service';
 import { ClientService } from '../../../../core/services/client.service';
 import { MenuService } from '../../../../core/services/menu.service';
 import { SeoService } from '../../../../core/services/seo.service';
@@ -41,6 +42,7 @@ describe('MenuPageComponent', () => {
     await TestBed.configureTestingModule({
       imports: [MenuPageComponent],
       providers: [
+        { provide: AppConfigService, useValue: { getActiveClient: () => of('demo') } },
         { provide: ClientService, useValue: { getClient: () => of(client) } },
         { provide: MenuService, useValue: { getMenuCategories: () => of(categories) } },
         { provide: AllergenService, useValue: { getAllergens: () => of(allergens) } },
@@ -79,6 +81,7 @@ describe('MenuPageComponent', () => {
     await TestBed.configureTestingModule({
       imports: [MenuPageComponent],
       providers: [
+        { provide: AppConfigService, useValue: { getActiveClient: () => of('demo') } },
         { provide: ClientService, useValue: { getClient: () => of(null) } },
         { provide: MenuService, useValue: { getMenuCategories: () => of([]) } },
         { provide: AllergenService, useValue: { getAllergens: () => of([]) } },
@@ -112,6 +115,7 @@ describe('MenuPageComponent', () => {
     await TestBed.configureTestingModule({
       imports: [MenuPageComponent],
       providers: [
+        { provide: AppConfigService, useValue: { getActiveClient: () => of('demo') } },
         { provide: ClientService, useValue: { getClient: () => of(createClient()) } },
         { provide: MenuService, useValue: { getMenuCategories: () => of([]) } },
         { provide: AllergenService, useValue: { getAllergens: () => of([]) } },

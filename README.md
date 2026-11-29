@@ -82,6 +82,11 @@ L'APK è scritto in `android/app/build/outputs/apk/debug/app-debug.apk`.
 Compilazione e firma iOS richiedono macOS e Xcode. Per il web, pubblica
 `dist/menu-smart-qr/browser` su un hosting statico con fallback delle rotte
 verso `index.html` (il file `render.yaml` contiene la configurazione Render).
+Il menu pubblico supporta URL specifici per locale nel formato
+`/r/{restaurant-id}`, ad esempio `/r/bar-milano`. Per compatibilità, la radice
+`/` continua a usare il cliente indicato in `src/assets/app-config.json`.
+Attualmente lo slug coincide con l'ID del ristorante; il routing non sostituisce
+ancora il provisioning dei tenant né un dominio personalizzato per locale.
 
 ## PostgreSQL, Supabase e API
 

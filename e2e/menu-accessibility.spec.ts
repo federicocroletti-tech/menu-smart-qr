@@ -11,13 +11,15 @@ async function readJson<T>(path: string): Promise<T> {
   return JSON.parse(await readFile(path, "utf8")) as T;
 }
 
-async function mockRestaurantContent(): Promise<object> {
+async function mockRestaurantContent(
+  restaurantId = "pizzeria-vesuvio",
+): Promise<object> {
   const contentDirectory = join(
     process.cwd(),
     "src",
     "assets",
     "clients",
-    "pizzeria-vesuvio",
+    restaurantId,
   );
   const client = await readJson<Record<string, unknown>>(
     join(contentDirectory, "client.json"),
@@ -61,6 +63,28 @@ async function mockRestaurantContent(): Promise<object> {
     menuCategories,
   };
 }
+
+test("loads the selected tenant from its public slug route", async ({ page }) => {
+  const restaurantContent = await mockRestaurantContent("bar-milano");
+  await page.route("**/runtime-config.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: 'window.menuSmartQrRuntime = Object.freeze({ apiBaseUrl: "https://api.e2e.test" });',
+    }),
+  );
+  await page.route(
+    "https://api.e2e.test/api/v1/restaurants/bar-milano/content",
+    (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(restaurantContent),
+      }),
+  );
+
+  await page.goto("/r/bar-milano");
+
+  await expect(page.getByRole("heading", { name: "Bar Milano" })).toBeVisible();
+});
 
 test("reservation dialog is named, modal, keyboard closable, and restores focus", async ({
   page,

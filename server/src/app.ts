@@ -410,7 +410,13 @@ export function createApp(
   app.get(
     "/health/ready",
     asyncHandler(async (_request, response) => {
-      await pool.query("SELECT 1");
+      try {
+        await pool.query("SELECT 1");
+      } catch {
+        console.error("Database readiness probe failed");
+        response.status(503).json({ status: "unavailable" });
+        return;
+      }
       response.status(200).json({ status: "ready" });
     }),
   );

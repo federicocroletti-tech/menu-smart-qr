@@ -16,15 +16,16 @@ nella console del progetto, non è deducibile dal codice.
 
 ## Stato verificato nel repository
 
-- Il menu è una SPA Angular pubblica; oggi seleziona un `activeClient` statico
-  in `src/assets/app-config.json`, non risolve il tenant da un URL.
+- Il menu è una SPA Angular pubblica; `/r/{restaurant-id}` seleziona il locale
+  dal percorso, mentre `/` conserva il cliente demo configurato in
+  `src/assets/app-config.json`. Per ora lo slug coincide con l'ID del ristorante.
 - I contenuti pubblici sono letti da `restaurant_content`; i JSON sotto
   `src/assets/clients/` sono dati seed, non un editor.
 - Esistono utenti Supabase Auth, membership e ruoli `owner`, `admin`, `staff`.
   Le API espongono la lista dei ristoranti dell'utente e una lista prenotazioni
   autorizzata per membership.
-- Le policy RLS presenti concedono lettura ai membri. Non esiste un backoffice
-  né un'API autenticata per modificare menu o configurazioni.
+- È presente `/admin` con login e gestione delle prenotazioni; non esiste ancora
+  un'API o un editor autenticato per modificare menu e profilo.
 - Il menu e la disponibilità/prenotazione pubblici usano identificativi di
   ristorante nella richiesta. Questi endpoint non devono esporre dati gestionali
   o dati personali di altri tenant.
@@ -42,6 +43,8 @@ nella console del progetto, non è deducibile dal codice.
 - Il backoffice non modifica ancora menu, orari o disponibilità. Il primo owner
   e le membership vanno provisionati in modo controllato; non esiste ancora
   un'interfaccia di provisioning.
+- Esistono test d'isolamento tra utenti per prenotazioni e test RLS PostgreSQL;
+  la copertura non verifica ancora ogni endpoint di lettura/scrittura tenant.
 - `render.yaml` descrive un sito statico e un'API su Render; usa un solo set di
   risorse configurato e non definisce ambienti staging separati.
 - La CI esegue test frontend e build mobile. Sono stati aggiunti controlli CI
@@ -117,7 +120,9 @@ integralmente prima di ogni merge.
 - Definire provisioning sicuro del primo owner e invito/rimozione operatori.
 
 **Gate:** test automatizzati provano che A non legge né modifica dati privati di
-B; accessi non autorizzati restituiscono errore senza side effect.
+B; accessi non autorizzati restituiscono errore senza side effect. I test
+esistenti coprono liste prenotazioni e RLS PostgreSQL, ma non ancora ogni route
+di scrittura.
 
 ### Fase 2 — API e modello modificabile
 
@@ -155,6 +160,10 @@ e gli editor di profilo/menu/orari restano da realizzare.
 - Generare URL/QR specifici e controllare anteprime/SEO per tenant.
 - Verificare disponibilità → hold → conferma → consultazione → annullamento
   usando dati isolati e documenti di test.
+
+**Stato parziale:** esiste il percorso `/r/{restaurant-id}` e un test browser
+per il caricamento di un tenant. Lo slug coincide con l'ID; generazione QR,
+SEO per tenant e flusso prenotazione end-to-end su due tenant restano aperti.
 
 **Gate:** test browser su due tenant, desktop e mobile; nessuna regressione nel
 menu pubblico e nessuna prenotazione cross-tenant.
