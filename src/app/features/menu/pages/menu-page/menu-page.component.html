@@ -24,11 +24,16 @@
       @if (featureFlags["enableLanguageSelector"]) {
         <app-language-selector />
       }
-      @if (featureFlags["enableReservations"] && client.reservations?.enabled) {
+      @if (
+        (featureFlags["enableReservations"] && client.reservations?.enabled) ||
+        isAvailabilityPreviewMode
+      ) {
         <app-reservation-panel
           [client]="client"
-          [onlineBookingEnabled]="!isBundledContentMode"
+          [onlineBookingEnabled]="isAvailabilityPreviewMode || !isBundledContentMode"
+          [availabilityPreviewOnly]="isAvailabilityPreviewMode"
           [enableWhatsappFallback]="
+            !isAvailabilityPreviewMode &&
             (client.reservations?.whatsappFallbackEnabled ?? true) &&
             (featureFlags['enableReservationWhatsappFallback'] ?? true)
           "

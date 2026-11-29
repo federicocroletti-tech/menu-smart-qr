@@ -7,7 +7,11 @@
   [attr.aria-controls]="isOpen ? 'reservation-dialog' : null"
   (click)="openPanel(trigger)"
 >
-  {{ translationService.translate('reservation') }}
+  {{
+    translationService.translate(
+      availabilityPreviewOnly ? 'availabilityPreviewTitle' : 'reservation'
+    )
+  }}
 </button>
 
 @if (isOpen) {
@@ -24,7 +28,15 @@
     >
       <header>
         <h2 id="reservation-dialog-title">
-          {{ translationService.translate(isManaging ? 'manageReservation' : 'reservation') }}
+          {{
+            translationService.translate(
+              availabilityPreviewOnly
+                ? 'availabilityPreviewTitle'
+                : isManaging
+                  ? 'manageReservation'
+                  : 'reservation'
+            )
+          }}
         </h2>
         <button
           type="button"
@@ -33,7 +45,76 @@
         >×</button>
       </header>
 
-      @if (isManaging) {
+      @if (availabilityPreviewOnly) {
+        <section class="reservation-preview">
+          <p class="availability-message" role="status">
+            {{ translationService.translate('availabilityPreviewOnly') }}
+          </p>
+          <div class="date-time">
+            <label>
+              {{ translationService.translate('date') }}
+              <input
+                [(ngModel)]="date"
+                (ngModelChange)="resetAvailability()"
+                name="date"
+                type="date"
+                [min]="minimumDate"
+                required
+              />
+            </label>
+            <label>
+              {{ translationService.translate('time') }}
+              <input
+                [(ngModel)]="time"
+                (ngModelChange)="resetAvailability()"
+                name="time"
+                type="time"
+                required
+              />
+            </label>
+          </div>
+          <label>
+            {{ translationService.translate('partySize') }}
+            <input
+              [(ngModel)]="partySize"
+              (ngModelChange)="resetAvailability()"
+              name="partySize"
+              type="number"
+              [min]="minimumPartySize"
+              [max]="maximumPartySize"
+              step="1"
+              required
+            />
+          </label>
+          <button
+            class="availability-check"
+            type="button"
+            [disabled]="!canCheckAvailability || isCheckingAvailability"
+            (click)="checkAvailability()"
+          >
+            {{
+              translationService.translate(
+                isCheckingAvailability ? 'checkingAvailability' : 'checkAvailability'
+              )
+            }}
+          </button>
+          @if (availability?.available) {
+            <p class="availability-message" role="status" aria-live="polite">
+              {{ translationService.translate('availabilityPreviewFound') }}
+            </p>
+            @for (tableSet of availability.tableSets; track tableSet.id) {
+              <p class="availability-message">
+                {{ tableSet.tableNames?.join(', ') || tableSet.tableIds.join(', ') }}
+                · {{ tableSet.minCapacity }}–{{ tableSet.maxCapacity }}
+              </p>
+            }
+          } @else if (availabilityErrorKey) {
+            <p class="availability-message availability-message--error" role="status" aria-live="polite">
+              {{ translationService.translate(availabilityErrorKey) }}
+            </p>
+          }
+        </section>
+      } @else if (isManaging) {
         @defer (when isManaging) {
           <app-reservation-management [timeZone]="client.timeZone ?? 'UTC'" />
         } @placeholder {

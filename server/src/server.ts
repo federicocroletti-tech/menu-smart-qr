@@ -2,6 +2,7 @@ import { createApp } from "./app";
 import { createSupabaseTokenVerifier } from "./auth";
 import { createRestaurantContentStore } from "./content-database";
 import { createPool } from "./database";
+import { isReservationAvailabilityPreviewEnabled } from "./reservation-availability-preview";
 import { expireExpiredHolds } from "./reservation-service";
 import { createTenantStore } from "./tenant-database";
 
@@ -14,17 +15,29 @@ if (!process.env["IDEMPOTENCY_SECRET"] || process.env["IDEMPOTENCY_SECRET"].leng
   throw new Error("IDEMPOTENCY_SECRET must contain at least 32 characters");
 }
 
-const tokenVerifier = createSupabaseTokenVerifier();
+const availabilityPreviewEnabled = isReservationAvailabilityPreviewEnabled();
+const tokenVerifier = availabilityPreviewEnabled
+  ? { async verify() { return null; } }
+  : createSupabaseTokenVerifier();
 const pool = createPool();
 const app = createApp(
   pool,
   tokenVerifier,
   createTenantStore(pool),
   createRestaurantContentStore(pool),
+  { availabilityPreviewEnabled },
 );
-const server = app.listen(port, () => {
+if (availabilityPreviewEnabled) {
+  console.log(
+    "Availability-only preview enabled; authenticated routes and reservation operations are disabled",
+  );
+}
+const onListening = () => {
   console.log(`Reservation API listening on port ${port}`);
-});
+};
+const server = availabilityPreviewEnabled
+  ? app.listen(port, "127.0.0.1", onListening)
+  : app.listen(port, onListening);
 
 const cleanupTimer = setInterval(() => {
   void expireExpiredHolds(pool).catch(() => {

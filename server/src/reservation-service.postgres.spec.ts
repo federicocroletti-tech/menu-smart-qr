@@ -103,7 +103,9 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
   };
   let pool: Pool;
   let server: Server;
+  let previewServer: Server;
   let baseUrl: string;
+  let previewBaseUrl: string;
   let reservationDate: string;
 
   beforeAll(async () => {
@@ -182,12 +184,31 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
       throw new Error("PostgreSQL integration API failed to bind");
     }
     baseUrl = `http://127.0.0.1:${address.port}`;
+
+    previewServer = createApp(
+      pool,
+      tokenVerifier,
+      tenantStore,
+      contentStore,
+      { availabilityPreviewEnabled: true },
+    ).listen(0);
+    await once(previewServer, "listening");
+    const previewAddress = previewServer.address();
+    if (!previewAddress || typeof previewAddress === "string") {
+      throw new Error("PostgreSQL preview API failed to bind");
+    }
+    previewBaseUrl = `http://127.0.0.1:${previewAddress.port}`;
   }, 30_000);
 
   afterAll(async () => {
     if (server) {
       await new Promise<void>((resolve, reject) => {
         server.close((error) => (error ? reject(error) : resolve()));
+      });
+    }
+    if (previewServer) {
+      await new Promise<void>((resolve, reject) => {
+        previewServer.close((error) => (error ? reject(error) : resolve()));
       });
     }
     if (pool) {
@@ -258,6 +279,49 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
       delete process.env["IDEMPOTENCY_SECRET"];
     } else {
       process.env["IDEMPOTENCY_SECRET"] = originalSecret;
+    }
+  });
+
+  it("allows availability-only preview while booking is disabled and rejects writes", async () => {
+    await pool.query(
+      "UPDATE availability_rules SET online_booking_enabled = false WHERE restaurant_id = $1",
+      [restaurantId],
+    );
+
+    try {
+      const previewAvailability = await fetch(
+        `${previewBaseUrl}/api/v1/restaurants/${restaurantId}/availability?date=${reservationDate}&time=12%3A00&partySize=2`,
+      );
+      expect(previewAvailability.status).toBe(200);
+      expect((await previewAvailability.json()).available).toBe(true);
+
+      const normalAvailability = await fetch(
+        `${baseUrl}/api/v1/restaurants/${restaurantId}/availability?date=${reservationDate}&time=12%3A00&partySize=2`,
+      );
+      expect(normalAvailability.status).toBe(404);
+
+      const hold = await fetch(
+        `${previewBaseUrl}/api/v1/restaurants/${restaurantId}/reservation-holds`,
+        {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "Idempotency-Key": `preview-${randomUUID()}`,
+          },
+          body: JSON.stringify({
+            date: reservationDate,
+            time: "12:00",
+            partySize: 2,
+            allocationMode: "restaurant_assigned",
+          }),
+        },
+      );
+      expect(hold.status).toBe(503);
+    } finally {
+      await pool.query(
+        "UPDATE availability_rules SET online_booking_enabled = true WHERE restaurant_id = $1",
+        [restaurantId],
+      );
     }
   });
 

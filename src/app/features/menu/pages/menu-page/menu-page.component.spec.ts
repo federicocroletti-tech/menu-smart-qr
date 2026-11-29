@@ -67,6 +67,10 @@ describe('MenuPageComponent', () => {
 
     expect(fixture.componentInstance.loading).toBe(false);
     expect(fixture.componentInstance.hasError).toBe(false);
+    const currentUrl = `${window.location.pathname}${window.location.search}`;
+    window.history.replaceState({}, '', '/?reservationPreview=1');
+    expect(fixture.componentInstance.isAvailabilityPreviewMode).toBe(true);
+    window.history.replaceState({}, '', currentUrl || '/');
   });
 
   it('should switch to error state if client cannot be loaded', async () => {

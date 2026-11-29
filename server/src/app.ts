@@ -18,6 +18,7 @@ import {
   findAvailability,
   type AvailabilityRequest,
 } from "./availability";
+import { isReservationAvailabilityPreviewEnabled } from "./reservation-availability-preview";
 import {
   cancelReservation,
   confirmReservation,
@@ -315,8 +316,25 @@ export function createApp(
   tokenVerifier: AccessTokenVerifier,
   tenantStore: TenantStore,
   contentStore: RestaurantContentStore,
+  options: { availabilityPreviewEnabled?: boolean } = {},
 ): Express {
   const app = express();
+  const availabilityPreviewEnabled =
+    options.availabilityPreviewEnabled ??
+    isReservationAvailabilityPreviewEnabled();
+  const rejectReservationOperationsInPreview: RequestHandler = (
+    _request,
+    response,
+    next,
+  ) => {
+    if (availabilityPreviewEnabled) {
+      response.status(503).json({
+        error: "Reservation operations are disabled in availability preview",
+      });
+      return;
+    }
+    next();
+  };
   const allowedOrigins = new Set([
     "capacitor://localhost",
     "http://localhost",
@@ -457,6 +475,7 @@ export function createApp(
 
   app.post(
     "/api/v1/admin/restaurants/:restaurantId/reservations",
+    rejectReservationOperationsInPreview,
     requireAuthentication(tokenVerifier),
     asyncHandler(async (request, response) => {
       const user = request.authenticatedUser;
@@ -515,6 +534,7 @@ export function createApp(
 
   app.patch(
     "/api/v1/admin/reservations/:reservationId",
+    rejectReservationOperationsInPreview,
     requireAuthentication(tokenVerifier),
     asyncHandler(async (request, response) => {
       const user = request.authenticatedUser;
@@ -568,6 +588,7 @@ export function createApp(
 
   app.post(
     "/api/v1/admin/restaurants/:restaurantId/table-blocks",
+    rejectReservationOperationsInPreview,
     requireAuthentication(tokenVerifier),
     asyncHandler(async (request, response) => {
       const user = request.authenticatedUser;
@@ -605,6 +626,7 @@ export function createApp(
 
   app.delete(
     "/api/v1/admin/restaurants/:restaurantId/table-blocks/:blockId",
+    rejectReservationOperationsInPreview,
     requireAuthentication(tokenVerifier),
     asyncHandler(async (request, response) => {
       const user = request.authenticatedUser;
@@ -663,6 +685,7 @@ export function createApp(
 
   app.put(
     "/api/v1/admin/restaurants/:restaurantId/availability-rules",
+    rejectReservationOperationsInPreview,
     requireAuthentication(tokenVerifier),
     asyncHandler(async (request, response) => {
       const user = request.authenticatedUser;
@@ -728,6 +751,7 @@ export function createApp(
 
   app.put(
     "/api/v1/admin/restaurants/:restaurantId/availability-exceptions",
+    rejectReservationOperationsInPreview,
     requireAuthentication(tokenVerifier),
     asyncHandler(async (request, response) => {
       const user = request.authenticatedUser;
@@ -935,7 +959,9 @@ export function createApp(
         restaurantId.data,
         parsed.data,
       );
-      const result = await findAvailability(pool, query);
+      const result = await findAvailability(pool, query, new Date(), {
+        allowWhenBookingDisabled: availabilityPreviewEnabled,
+      });
       response.status(200).json({
         date: query.date,
         time: query.time,
@@ -949,6 +975,7 @@ export function createApp(
 
   app.post(
     "/api/v1/restaurants/:restaurantId/reservation-holds",
+    rejectReservationOperationsInPreview,
     asyncHandler(async (request, response) => {
       const restaurantId = restaurantIdSchema.safeParse(
         getPathParameter(request, "restaurantId"),
@@ -990,6 +1017,7 @@ export function createApp(
 
   app.post(
     "/api/v1/reservations",
+    rejectReservationOperationsInPreview,
     asyncHandler(async (request, response) => {
       const parsed = confirmationSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -1007,6 +1035,7 @@ export function createApp(
 
   app.get(
     "/api/v1/reservations/:confirmationCode",
+    rejectReservationOperationsInPreview,
     asyncHandler(async (request, response) => {
       const parsedCode = confirmationCodeSchema.safeParse(
         getPathParameter(request, "confirmationCode"),
@@ -1061,6 +1090,7 @@ export function createApp(
 
   app.patch(
     "/api/v1/reservations/:confirmationCode",
+    rejectReservationOperationsInPreview,
     asyncHandler(async (request, response) => {
       const parsedCode = confirmationCodeSchema.safeParse(
         getPathParameter(request, "confirmationCode"),
@@ -1108,6 +1138,7 @@ export function createApp(
 
   app.post(
     "/api/v1/reservation-holds/release",
+    rejectReservationOperationsInPreview,
     asyncHandler(async (request, response) => {
       const parsed = holdReleaseSchema.safeParse(request.body);
       if (!parsed.success) {
@@ -1122,6 +1153,7 @@ export function createApp(
 
   app.post(
     "/api/v1/reservations/:confirmationCode/cancellation",
+    rejectReservationOperationsInPreview,
     asyncHandler(async (request, response) => {
       const parsedCode = confirmationCodeSchema.safeParse(
         getPathParameter(request, "confirmationCode"),

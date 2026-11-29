@@ -172,6 +172,35 @@ describe('ReservationPanelComponent', () => {
     expect(component.canSubmitReservation).toBe(false);
   });
 
+  it('keeps availability preview read-only and does not render personal-data fields', () => {
+    const fixture = TestBed.createComponent(ReservationPanelComponent);
+    const component = fixture.componentInstance;
+    component.client = client;
+    component.availabilityPreviewOnly = true;
+    component.isOpen = true;
+    component.date = '2099-12-31';
+    component.time = '20:00';
+    component.availability = availableResponse;
+    fixture.detectChanges();
+
+    expect(component.canCheckAvailability).toBe(true);
+    expect(component.canSubmitReservation).toBe(false);
+    expect(component.canConfirmHeldReservation).toBe(false);
+    expect(fixture.nativeElement.querySelector('[name="name"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="phone"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[name="notes"]')).toBeNull();
+
+    component.submitReservation();
+    component.confirmHeldReservation();
+    component.releaseHeldReservation();
+    component.openManagement();
+
+    expect(createReservationHold).not.toHaveBeenCalled();
+    expect(confirmReservation).not.toHaveBeenCalled();
+    expect(releaseReservationHold).not.toHaveBeenCalled();
+    expect(component.isManaging).toBe(false);
+  });
+
   it('creates a visible hold and confirms it after the guest accepts', () => {
     const component = createComponent();
     component.client = client;

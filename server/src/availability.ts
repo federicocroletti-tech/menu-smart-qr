@@ -83,6 +83,11 @@ export interface AvailabilityResult {
   tableSets: AvailableTableSet[];
 }
 
+export interface FindAvailabilityOptions {
+  allowWhenBookingDisabled?: boolean;
+  excludeReservationId?: string;
+}
+
 export class AvailabilityError extends Error {
   constructor(
     readonly statusCode: number,
@@ -178,6 +183,7 @@ export async function resolveReservationLegalConfiguration(
 export async function resolveReservationTiming(
   queryable: ReservationQueryable,
   request: AvailabilityRequest,
+  allowWhenBookingDisabled = false,
 ): Promise<ReservationTiming> {
   const result = await queryable.query<ScheduleRow>(
     `SELECT
@@ -206,7 +212,7 @@ export async function resolveReservationTiming(
          s.slot_interval_minutes
        ) = 0
      WHERE r.id = $1
-       AND ar.online_booking_enabled
+       AND ($5::boolean OR ar.online_booking_enabled)
        AND $4::smallint <= ar.maximum_party_size
        AND (($2::date + $3::time) AT TIME ZONE r.time_zone) > now()
        AND (
@@ -261,7 +267,13 @@ export async function resolveReservationTiming(
            AND c.ends_at > (($2::date + $3::time) AT TIME ZONE r.time_zone)
        )
      LIMIT 1`,
-    [request.restaurantId, request.date, request.time, request.partySize],
+    [
+      request.restaurantId,
+      request.date,
+      request.time,
+      request.partySize,
+      allowWhenBookingDisabled,
+    ],
   );
 
   const schedule = result.rows[0];
@@ -293,9 +305,13 @@ export async function findAvailability(
   queryable: ReservationQueryable,
   request: AvailabilityRequest,
   now: Date = new Date(),
-  excludeReservationId?: string,
+  options: FindAvailabilityOptions = {},
 ): Promise<AvailabilityResult> {
-  const timing = await resolveReservationTiming(queryable, request);
+  const timing = await resolveReservationTiming(
+    queryable,
+    request,
+    options.allowWhenBookingDisabled,
+  );
   const tablesResult = await queryable.query<TableRow>(
     `SELECT t.id,
             t.name,
@@ -356,7 +372,12 @@ export async function findAvailability(
        WHERE b.table_id = ANY($1::uuid[])
          AND b.starts_at < $3
          AND b.ends_at > $2`,
-      [tableIds, timing.startsAt, timing.endsAt, excludeReservationId ?? null],
+      [
+        tableIds,
+        timing.startsAt,
+        timing.endsAt,
+        options.excludeReservationId ?? null,
+      ],
     ),
     queryable.query<CombinationRow>(
       `SELECT c.id,

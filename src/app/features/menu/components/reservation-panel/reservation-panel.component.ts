@@ -34,6 +34,7 @@ type ReservationAllocationMode = 'guest_selected' | 'restaurant_assigned';
 export class ReservationPanelComponent implements OnDestroy {
   @Input({ required: true }) client!: Client;
   @Input() onlineBookingEnabled = true;
+  @Input() availabilityPreviewOnly = false;
   @Input() enableWhatsappFallback = true;
   @ViewChild('dialog') private dialogRef?: ElementRef<HTMLElement>;
   isOpen = false;
@@ -138,7 +139,8 @@ export class ReservationPanelComponent implements OnDestroy {
   }
 
   get canSubmitReservation(): boolean {
-    return this.onlineBookingEnabled &&
+    return !this.availabilityPreviewOnly &&
+      this.onlineBookingEnabled &&
       this.isValid &&
       this.availability?.available === true &&
       (this.allocationMode === 'restaurant_assigned' || this.selectedTableSet !== null) &&
@@ -152,7 +154,8 @@ export class ReservationPanelComponent implements OnDestroy {
   }
 
   get canConfirmHeldReservation(): boolean {
-    return Boolean(this.hold?.holdToken) &&
+    return !this.availabilityPreviewOnly &&
+      Boolean(this.hold?.holdToken) &&
       this.remainingHoldSeconds > 0 &&
       this.hasLegalDocuments &&
       this.acceptBookingTerms &&
@@ -246,6 +249,7 @@ export class ReservationPanelComponent implements OnDestroy {
       );
 
     return this.enableWhatsappFallback &&
+      !this.availabilityPreviewOnly &&
       validSelection &&
       (!this.onlineBookingEnabled ||
         !this.hasLegalDocuments ||
@@ -465,7 +469,12 @@ export class ReservationPanelComponent implements OnDestroy {
   }
 
   releaseHeldReservation(): void {
-    if (!this.hold || this.isSubmitting || this.isReleasingHold) {
+    if (
+      this.availabilityPreviewOnly ||
+      !this.hold ||
+      this.isSubmitting ||
+      this.isReleasingHold
+    ) {
       return;
     }
 
@@ -499,6 +508,9 @@ export class ReservationPanelComponent implements OnDestroy {
   }
 
   openManagement(): void {
+    if (this.availabilityPreviewOnly) {
+      return;
+    }
     this.isManaging = true;
   }
 

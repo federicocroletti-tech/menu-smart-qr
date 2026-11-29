@@ -145,3 +145,20 @@ npm run server:test:neon
 Il bootstrap locale è limitato agli host Neon; la suite crea e rimuove record sintetici. Senza `RESERVATION_TEST_DATABASE_URL` il caso viene saltato; un test saltato non costituisce una verifica PostgreSQL. Il runner richiede PostgreSQL con le estensioni abilitate dalle migrazioni `001` e `002`.
 
 CR-01 aggiunge la migrazione `009_disable_demo_reservations.sql`; applicarla al database Neon di test prima della verifica. La migrazione di produzione non è stata eseguita.
+
+### Preview locale della sola disponibilità
+
+Per provare l'interfaccia Vesuvio senza abilitare prenotazioni, usare il profilo menu bundled e l'API collegata al solo database locale/Neon test. Il server rifiuta l'avvio della preview in produzione o se `DATABASE_URL` e `RESERVATION_TEST_DATABASE_URL` non puntano a host PostgreSQL locale o Neon; in preview l'API ascolta solo su `127.0.0.1`. Le route di recupero, hold, conferma, modifica, rilascio e cancellazione restituiscono `503`; l'autenticazione staff non è attiva. L'unico bypass è il controllo `online_booking_enabled` sulla GET di disponibilità.
+
+Con `server/.env` configurato per il database Neon test e le migrazioni `001`-`009` applicate, avviare in due terminali PowerShell:
+
+```powershell
+npm run server:build
+npm run server:start:availability-preview
+```
+
+```powershell
+npm start
+```
+
+Aprire `http://localhost:4200/?reservationPreview=1`. La pagina mostra solo data, ora, coperti ed esito indicativo; non raccoglie contatti o consensi e non crea prenotazioni. Il parametro è riconosciuto solo su `localhost`, `127.0.0.1` o `::1`. Il comando server carica `server/.env` e genera un segreto idempotente effimero per il processo; non usare un server o un database di produzione. Le disponibilità riflettono i turni, tavoli e blocchi presenti nel database di test, non una conferma di prenotazione.

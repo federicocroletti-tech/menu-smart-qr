@@ -21,7 +21,9 @@ describe("reservation API request handling", () => {
     connectionTimeoutMillis: 100,
   });
   let server: Server;
+  let previewServer: Server;
   let baseUrl: string;
+  let previewBaseUrl: string;
   let queriedUserId: string | null = null;
   let queriedRestaurantId: string | null = null;
   let queriedFilters: ReservationListFilters | null = null;
@@ -145,12 +147,28 @@ describe("reservation API request handling", () => {
       throw new Error("Test server did not bind to a TCP port");
     }
     baseUrl = `http://127.0.0.1:${address.port}`;
+
+    previewServer = createApp(
+      pool,
+      tokenVerifier,
+      tenantStore,
+      contentStore,
+      { availabilityPreviewEnabled: true },
+    ).listen(0);
+    await once(previewServer, "listening");
+    const previewAddress = previewServer.address();
+    if (!previewAddress || typeof previewAddress === "string") {
+      throw new Error("Preview test server did not bind to a TCP port");
+    }
+    previewBaseUrl = `http://127.0.0.1:${previewAddress.port}`;
   });
 
   afterAll(async () => {
-    await new Promise<void>((resolve, reject) => {
-      server.close((error) => (error ? reject(error) : resolve()));
-    });
+    await Promise.all([server, previewServer].map((currentServer) =>
+      new Promise<void>((resolve, reject) => {
+        currentServer.close((error) => (error ? reject(error) : resolve()));
+      }),
+    ));
     await pool.end();
   });
 
@@ -163,6 +181,57 @@ describe("reservation API request handling", () => {
     await expect(response.json()).resolves.toEqual({
       error: "Invalid availability request",
     });
+  });
+
+  it("blocks guest reservation operations in availability preview mode", async () => {
+    const requests: Array<{ method: string; path: string }> = [
+      { method: "POST", path: "/api/v1/restaurants/demo/reservation-holds" },
+      { method: "POST", path: "/api/v1/reservations" },
+      { method: "GET", path: "/api/v1/reservations/confirmation-code-1234567890" },
+      { method: "PATCH", path: "/api/v1/reservations/confirmation-code-1234567890" },
+      { method: "POST", path: "/api/v1/reservation-holds/release" },
+      {
+        method: "POST",
+        path: "/api/v1/reservations/confirmation-code-1234567890/cancellation",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/admin/restaurants/demo/reservations",
+      },
+      {
+        method: "PATCH",
+        path: "/api/v1/admin/reservations/c84c21a7-bca6-481a-bffd-469db59d18b7",
+      },
+      {
+        method: "POST",
+        path: "/api/v1/admin/restaurants/demo/table-blocks",
+      },
+      {
+        method: "DELETE",
+        path: "/api/v1/admin/restaurants/demo/table-blocks/c84c21a7-bca6-481a-bffd-469db59d18b7",
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/admin/restaurants/demo/availability-rules",
+      },
+      {
+        method: "PUT",
+        path: "/api/v1/admin/restaurants/demo/availability-exceptions",
+      },
+    ];
+
+    for (const { method, path } of requests) {
+      const response = await fetch(`${previewBaseUrl}${path}`, {
+        method,
+        headers: { "Content-Type": "application/json" },
+        body: method === "GET" ? undefined : "{}",
+      });
+
+      expect(response.status).toBe(503);
+      await expect(response.json()).resolves.toEqual({
+        error: "Reservation operations are disabled in availability preview",
+      });
+    }
   });
 
   it("serves restaurant content from the content store", async () => {

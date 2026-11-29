@@ -142,7 +142,7 @@ export async function modifyReservation(
         partySize: request.partySize,
       },
       new Date(),
-      reservation.id,
+      { excludeReservationId: reservation.id },
     );
     const selected = availability.tableSets[0];
     if (!selected) {
@@ -169,7 +169,7 @@ export async function modifyReservation(
         partySize: request.partySize,
       },
       new Date(),
-      reservation.id,
+      { excludeReservationId: reservation.id },
     );
     if (!currentAvailability.tableSets.some((tableSet) =>
       matchesRequestedTables(tableSet.tableIds, selected.tableIds)

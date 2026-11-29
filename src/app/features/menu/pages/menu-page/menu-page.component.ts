@@ -153,6 +153,15 @@ export class MenuPageComponent implements OnInit, OnDestroy {
     return this.restaurantContentApiService.isBundledContentMode;
   }
 
+  get isAvailabilityPreviewMode(): boolean {
+    const location = this.document.defaultView?.location;
+    return Boolean(
+      location &&
+      ["localhost", "127.0.0.1", "::1", "[::1]"].includes(location.hostname) &&
+      new URLSearchParams(location.search).get("reservationPreview") === "1",
+    );
+  }
+
   get demoModeNotice(): string {
     return this.translationService.translate("demoModeNotice");
   }
