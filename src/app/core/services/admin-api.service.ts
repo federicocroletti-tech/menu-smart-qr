@@ -15,12 +15,31 @@ export interface RestaurantMembership {
 export interface AdminReservation {
   id: string;
   status: ReservationStatus;
+  revision: number;
   startsAt: string;
   endsAt: string;
   partySize: number;
   guestName: string | null;
   guestPhone: string | null;
   tables: string[];
+  tableIds: string[];
+}
+
+export interface AdminRestaurantTable {
+  id: string;
+  name: string;
+  minCapacity: number;
+  standardCapacity: number;
+  maxCapacity: number;
+}
+
+export interface AdminAvailabilityException {
+  id: string;
+  date: string;
+  closed: boolean;
+  opensAt?: string;
+  closesAt?: string;
+  reason: string;
 }
 
 export interface AdminReservationPage {
@@ -52,14 +71,115 @@ export class AdminApiService {
     restaurantId: string,
     date: string,
     accessToken: string,
+    status?: ReservationStatus | '',
+    offset = 0,
   ): Observable<AdminReservationPage> {
-    const params = new HttpParams().set('date', date);
+    let params = new HttpParams()
+      .set('date', date)
+      .set('limit', 25)
+      .set('offset', offset);
+    if (status) {
+      params = params.set('status', status);
+    }
     return this.http.get<AdminReservationPage>(
       `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/reservations`,
       {
         headers: this.authorization(accessToken),
         params,
       },
+    );
+  }
+
+  getTables(
+    restaurantId: string,
+    accessToken: string,
+  ): Observable<{ tables: AdminRestaurantTable[] }> {
+    return this.http.get<{ tables: AdminRestaurantTable[] }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/tables`,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  createReservation(
+    restaurantId: string,
+    request: {
+      startsAt: string;
+      endsAt: string;
+      partySize: number;
+      tableIds: string[];
+      guest: { name: string; phone: string; email?: string };
+      reason: string;
+    },
+    accessToken: string,
+    idempotencyKey: string,
+  ): Observable<{ id: string; status: ReservationStatus }> {
+    return this.http.post<{ id: string; status: ReservationStatus }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/reservations`,
+      request,
+      {
+        headers: this.authorization(accessToken).set('Idempotency-Key', idempotencyKey),
+      },
+    );
+  }
+
+  updateReservation(
+    reservationId: string,
+    revision: number,
+    request: {
+      status?: ReservationStatus;
+      partySize?: number;
+      tableIds?: string[];
+      reason: string;
+    },
+    accessToken: string,
+  ): Observable<{ id: string; status: ReservationStatus; revision: number }> {
+    return this.http.patch<{ id: string; status: ReservationStatus; revision: number }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/reservations/${encodeURIComponent(reservationId)}`,
+      request,
+      {
+        headers: this.authorization(accessToken).set('If-Match', `"${revision}"`),
+      },
+    );
+  }
+
+  getAvailabilityExceptions(
+    restaurantId: string,
+    date: string,
+    accessToken: string,
+  ): Observable<{ exceptions: AdminAvailabilityException[] }> {
+    const params = new HttpParams().set('from', date).set('to', date);
+    return this.http.get<{ exceptions: AdminAvailabilityException[] }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/availability-exceptions`,
+      { headers: this.authorization(accessToken), params },
+    );
+  }
+
+  upsertAvailabilityException(
+    restaurantId: string,
+    request: {
+      date: string;
+      closed: boolean;
+      opensAt?: string;
+      closesAt?: string;
+      reason: string;
+    },
+    accessToken: string,
+  ): Observable<{ id: string }> {
+    return this.http.put<{ id: string }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/availability-exceptions`,
+      request,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  deleteAvailabilityException(
+    restaurantId: string,
+    exceptionId: string,
+    accessToken: string,
+  ): Observable<void> {
+    return this.http.delete<void>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/availability-exceptions/${encodeURIComponent(exceptionId)}`,
+      { headers: this.authorization(accessToken) },
     );
   }
 

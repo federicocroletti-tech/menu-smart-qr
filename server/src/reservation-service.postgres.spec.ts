@@ -9,6 +9,7 @@ import type { AccessTokenVerifier } from "./auth";
 import type { RestaurantContentStore } from "./content-database";
 import { createApp } from "./app";
 import type { TenantStore } from "./tenant-database";
+import { createTenantStore, withAuthenticatedUser } from "./tenant-database";
 
 const databaseUrl = process.env["RESERVATION_TEST_DATABASE_URL"];
 const legalClientData = {
@@ -76,6 +77,12 @@ if (databaseUrl && !isAllowedReservationTestDatabase(databaseUrl)) {
 
 describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
   const restaurantId = `reservation-test-${randomUUID()}`;
+  const rlsRestaurantId = `reservation-rls-${randomUUID()}`;
+  const rlsOwnerId = randomUUID();
+  const rlsOtherUserId = randomUUID();
+  const rlsReservationId = randomUUID();
+  let rlsTableId: string;
+  let rlsSecondTableId: string;
   const holdKey = `hold-${randomUUID()}`;
   const releaseHoldKey = `release-${randomUUID()}`;
   const expiredHoldKey = `expired-${randomUUID()}`;
@@ -85,6 +92,7 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
   const tenantStore: TenantStore = {
     async listRestaurantsForUser() { return []; },
     async listReservationsForRestaurant() { return null; },
+    async listRestaurantTables() { return null; },
     async canManageRestaurant() { return false; },
     async getAvailabilityRules() { return null; },
     async listAvailabilityExceptions() { return null; },
@@ -95,6 +103,7 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
     async deleteTableBlock() { return false; },
     async updateAvailabilityRules() { return false; },
     async upsertAvailabilityException() { return null; },
+    async deleteAvailabilityException() { return false; },
     async listNotifications() { return null; },
     async exportReservations() { return null; },
   };
@@ -124,6 +133,35 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
       [restaurantId],
     );
     await pool.query(
+      `INSERT INTO restaurants (id, name, time_zone)
+       VALUES ($1, 'RLS isolation test', 'Europe/Rome')`,
+      [rlsRestaurantId],
+    );
+    await pool.query(
+      `INSERT INTO auth.users (id) VALUES ($1), ($2)`,
+      [rlsOwnerId, rlsOtherUserId],
+    );
+    await pool.query(
+      `INSERT INTO restaurant_memberships (user_id, restaurant_id, role)
+       VALUES ($1, $2, 'owner'), ($3, $4, 'staff')`,
+      [rlsOwnerId, restaurantId, rlsOtherUserId, rlsRestaurantId],
+    );
+    const rlsGuest = await pool.query<{ id: string }>(
+      `INSERT INTO guests (restaurant_id, name, phone)
+       VALUES ($1, 'RLS Guest', '+393331234567')
+       RETURNING id`,
+      [restaurantId],
+    );
+    await pool.query(
+      `INSERT INTO reservations
+         (id, restaurant_id, guest_id, status, allocation_mode,
+          party_size_initial, party_size_current, starts_at, ends_at)
+       VALUES ($1, $2, $3, 'confirmed', 'restaurant_assigned', 2, 2,
+               ($4::date + time '18:00') AT TIME ZONE 'Europe/Rome',
+               ($4::date + time '20:00') AT TIME ZONE 'Europe/Rome')`,
+      [rlsReservationId, restaurantId, rlsGuest.rows[0].id, reservationDate],
+    );
+    await pool.query(
       `INSERT INTO restaurant_content
          (restaurant_id, client_data, allergens, menu_index, menu_categories)
        VALUES ($1, $2::jsonb, '[]'::jsonb, '{}'::jsonb, '{}'::jsonb)`,
@@ -138,12 +176,24 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
        RETURNING id`,
       [area.rows[0].id],
     );
-    await pool.query(
+    const rlsTables = await pool.query<{ id: string; name: string }>(
       `INSERT INTO restaurant_tables
          (dining_area_id, name, shape, x, y, width, height,
           min_capacity, standard_capacity, max_capacity)
-       VALUES ($1, 'T1', 'square', 0.1, 0.1, 0.2, 0.2, 1, 2, 4)`,
+       VALUES ($1, 'T1', 'square', 0.1, 0.1, 0.2, 0.2, 1, 2, 4),
+              ($1, 'T2', 'square', 0.3, 0.1, 0.2, 0.2, 1, 2, 4)
+       RETURNING id, name`,
       [diningArea.rows[0].id],
+    );
+    rlsTableId = rlsTables.rows.find(({ name }) => name === "T1")!.id;
+    rlsSecondTableId = rlsTables.rows.find(({ name }) => name === "T2")!.id;
+    await pool.query(
+      `INSERT INTO reservation_tables
+         (reservation_id, table_id, status, starts_at, ends_at)
+       SELECT $1, $2, 'confirmed', reservation.starts_at, reservation.ends_at
+       FROM reservations reservation
+       WHERE reservation.id = $1`,
+      [rlsReservationId, rlsTableId],
     );
     await pool.query(
       `INSERT INTO opening_hours (restaurant_id, day_of_week, opens_at, closes_at)
@@ -272,7 +322,15 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
       await pool.query("DELETE FROM service_shifts WHERE restaurant_id = $1", [restaurantId]);
       await pool.query("DELETE FROM availability_rules WHERE restaurant_id = $1", [restaurantId]);
       await pool.query("DELETE FROM dining_areas WHERE restaurant_id = $1", [restaurantId]);
+      await pool.query(
+        "DELETE FROM restaurant_memberships WHERE user_id = ANY($1::uuid[])",
+        [[rlsOwnerId, rlsOtherUserId]],
+      );
+      await pool.query("DELETE FROM auth.users WHERE id = ANY($1::uuid[])", [
+        [rlsOwnerId, rlsOtherUserId],
+      ]);
       await pool.query("DELETE FROM restaurants WHERE id = $1", [restaurantId]);
+      await pool.query("DELETE FROM restaurants WHERE id = $1", [rlsRestaurantId]);
       await pool.end();
     }
     if (originalSecret === undefined) {
@@ -280,6 +338,124 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
     } else {
       process.env["IDEMPOTENCY_SECRET"] = originalSecret;
     }
+  });
+
+  it("enforces real PostgreSQL RLS isolation for authenticated tenant members", async () => {
+    const store = createTenantStore(pool);
+    const ownerPage = await store.listReservationsForRestaurant(
+      rlsOwnerId,
+      restaurantId,
+      { date: reservationDate, limit: 10, offset: 0 },
+    );
+    expect(ownerPage?.reservations.map(({ id }) => id)).toContain(rlsReservationId);
+
+    const otherTenantRows = await withAuthenticatedUser(
+      pool,
+      rlsOtherUserId,
+      (client) => client.query(
+        "SELECT id FROM reservations WHERE restaurant_id = $1",
+        [restaurantId],
+      ),
+    );
+    expect(otherTenantRows.rows).toEqual([]);
+    await expect(store.listReservationsForRestaurant(
+      rlsOtherUserId,
+      restaurantId,
+      { date: reservationDate, limit: 10, offset: 0 },
+    )).resolves.toBeNull();
+    await expect(store.listRestaurantsForUser(rlsOtherUserId)).resolves.toEqual([
+      {
+        restaurantId: rlsRestaurantId,
+        name: "RLS isolation test",
+        timeZone: "Europe/Rome",
+        role: "staff",
+      },
+    ]);
+
+    await expect(withAuthenticatedUser(pool, rlsOtherUserId, (client) =>
+      client.query(
+        `INSERT INTO reservations
+           (restaurant_id, status, allocation_mode, party_size_initial,
+            party_size_current, starts_at, ends_at)
+         VALUES ($1, 'confirmed', 'restaurant_assigned', 2, 2, now(), now() + interval '1 hour')`,
+        [restaurantId],
+      ),
+    )).rejects.toMatchObject({ code: "42501" });
+
+    const manualRequest = {
+      startsAt: new Date(`${reservationDate}T21:00:00.000Z`),
+      endsAt: new Date(`${reservationDate}T22:00:00.000Z`),
+      partySize: 2,
+      tableIds: [rlsTableId],
+      guest: { name: "Staff Guest", phone: "+393331234568" },
+      reason: "Phone booking",
+      idempotencyKey: randomUUID(),
+    };
+    await expect(store.createStaffReservation(
+      rlsOtherUserId,
+      restaurantId,
+      manualRequest,
+    )).resolves.toBeNull();
+    const created = await store.createStaffReservation(
+      rlsOwnerId,
+      restaurantId,
+      manualRequest,
+    );
+    expect(created?.status).toBe("confirmed");
+    if (!created) {
+      throw new Error("Expected an authorized owner to create a reservation");
+    }
+
+    const reassigned = await store.updateReservationForStaff(
+      rlsOwnerId,
+      created.id,
+      {
+        partySize: 3,
+        tableIds: [rlsSecondTableId],
+        reason: "Reassigned by staff",
+        expectedRevision: 1,
+      },
+    );
+    expect(reassigned).toMatchObject({ status: "confirmed", revision: 2 });
+    const assignedTable = await withAuthenticatedUser(pool, rlsOwnerId, (client) =>
+      client.query(
+        "SELECT table_id::text FROM reservation_tables WHERE reservation_id = $1",
+        [created.id],
+      ),
+    );
+    expect(assignedTable.rows).toEqual([{ table_id: rlsSecondTableId }]);
+    await expect(store.updateReservationForStaff(
+      rlsOwnerId,
+      created.id,
+      {
+        status: "cancelled_by_guest",
+        reason: "Invalid staff transition",
+        expectedRevision: 2,
+      },
+    )).rejects.toMatchObject({ statusCode: 409 });
+  });
+
+  it("applies valid staff status transitions server-side", async () => {
+    const store = createTenantStore(pool);
+    const reseated = await store.updateReservationForStaff(
+      rlsOwnerId,
+      rlsReservationId,
+      {
+        status: "seated",
+        reason: "Guest arrived",
+        expectedRevision: 1,
+      },
+    );
+    expect(reseated).toMatchObject({ status: "seated", revision: 2 });
+    await expect(store.updateReservationForStaff(
+      rlsOwnerId,
+      rlsReservationId,
+      {
+        status: "confirmed",
+        reason: "Invalid backwards transition",
+        expectedRevision: 2,
+      },
+    )).rejects.toMatchObject({ statusCode: 409 });
   });
 
   it("allows availability-only preview while booking is disabled and rejects writes", async () => {

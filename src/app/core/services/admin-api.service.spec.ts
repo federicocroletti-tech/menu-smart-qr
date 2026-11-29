@@ -88,4 +88,34 @@ describe('AdminApiService', () => {
     });
     httpTestingController.verify();
   });
+
+  it('sends status and page filters to the tenant-scoped reservation endpoint', () => {
+    service
+      .getReservations(
+        'restaurant-one',
+        '2026-11-29',
+        'staff-token',
+        'confirmed',
+        25,
+      )
+      .subscribe();
+
+    const request = httpTestingController.expectOne(
+      (candidate) =>
+        candidate.url ===
+        'https://api.example.test/api/v1/admin/restaurants/restaurant-one/reservations',
+    );
+    expect(request.request.params.get('date')).toBe('2026-11-29');
+    expect(request.request.params.get('status')).toBe('confirmed');
+    expect(request.request.params.get('limit')).toBe('25');
+    expect(request.request.params.get('offset')).toBe('25');
+    expect(request.request.headers.get('Authorization')).toBe('Bearer staff-token');
+    request.flush({
+      restaurantId: 'restaurant-one',
+      date: '2026-11-29',
+      reservations: [],
+      hasMore: false,
+    });
+    httpTestingController.verify();
+  });
 });

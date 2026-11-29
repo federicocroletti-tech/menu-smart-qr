@@ -170,6 +170,7 @@ const staffReservationUpdateSchema = z.object({
   startsAt: isoTimestampSchema.optional(),
   endsAt: isoTimestampSchema.optional(),
   partySize: z.number().int().min(1).max(100).optional(),
+  tableIds: z.array(uuidSchema).min(1).max(12).optional(),
   reason: z.string().trim().min(1).max(300),
 }).strict().superRefine((request, context) => {
   if ((request.startsAt === undefined) !== (request.endsAt === undefined)) {
@@ -184,9 +185,17 @@ const staffReservationUpdateSchema = z.object({
   if (
     request.status === undefined &&
     request.startsAt === undefined &&
-    request.partySize === undefined
+    request.partySize === undefined &&
+    request.tableIds === undefined
   ) {
     context.addIssue({ code: "custom", message: "At least one reservation field must change" });
+  }
+  if (request.tableIds && new Set(request.tableIds).size !== request.tableIds.length) {
+    context.addIssue({
+      code: "custom",
+      message: "Table identifiers must be unique",
+      path: ["tableIds"],
+    });
   }
 });
 
@@ -473,6 +482,31 @@ export function createApp(
     }),
   );
 
+  app.get(
+    "/api/v1/admin/restaurants/:restaurantId/tables",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(
+        getPathParameter(request, "restaurantId"),
+      );
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success) {
+        response.status(400).json({ error: "Invalid restaurant identifier" });
+        return;
+      }
+      const tables = await tenantStore.listRestaurantTables(user.id, restaurantId.data);
+      if (!tables) {
+        response.status(404).json({ error: "Restaurant not found" });
+        return;
+      }
+      response.status(200).json({ tables });
+    }),
+  );
+
   app.post(
     "/api/v1/admin/restaurants/:restaurantId/reservations",
     rejectReservationOperationsInPreview,
@@ -567,6 +601,7 @@ export function createApp(
           startsAt: parsed.data.startsAt ? new Date(parsed.data.startsAt) : undefined,
           endsAt: parsed.data.endsAt ? new Date(parsed.data.endsAt) : undefined,
           partySize: parsed.data.partySize,
+          tableIds: parsed.data.tableIds,
           reason: parsed.data.reason,
           expectedRevision,
         },
@@ -781,6 +816,37 @@ export function createApp(
         return;
       }
       response.status(200).json({ id: result.id });
+    }),
+  );
+
+  app.delete(
+    "/api/v1/admin/restaurants/:restaurantId/availability-exceptions/:exceptionId",
+    rejectReservationOperationsInPreview,
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(
+        getPathParameter(request, "restaurantId"),
+      );
+      const exceptionId = uuidSchema.safeParse(getPathParameter(request, "exceptionId"));
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success || !exceptionId.success) {
+        response.status(400).json({ error: "Invalid availability exception identifier" });
+        return;
+      }
+      const deleted = await tenantStore.deleteAvailabilityException(
+        user.id,
+        restaurantId.data,
+        exceptionId.data,
+      );
+      if (!deleted) {
+        response.status(404).json({ error: "Availability exception not found" });
+        return;
+      }
+      response.status(204).end();
     }),
   );
 

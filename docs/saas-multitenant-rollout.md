@@ -28,10 +28,17 @@ nella console del progetto, non è deducibile dal codice.
 - Il menu e la disponibilità/prenotazione pubblici usano identificativi di
   ristorante nella richiesta. Questi endpoint non devono esporre dati gestionali
   o dati personali di altri tenant.
-- È stato aggiunto `/admin` con login Supabase e lettura delle membership e
-  prenotazioni via API. Il client Supabase usa la chiave pubblicabile (mai la
-  `service_role`); il sito statico richiede `SUPABASE_PUBLISHABLE_KEY` nelle
-  variabili Render. L'accesso non include registrazione pubblica.
+- È stato aggiunto `/admin` con login Supabase e dashboard prenotazioni. Le API
+  verificano il token e la membership per tenant, restituiscono prenotazioni
+  giornaliere con filtro stato e paginazione e limitano i campi ai dati operativi.
+  Owner/admin possono inserire prenotazioni manuali, cambiare coperti e tavoli,
+  applicare transizioni di stato permesse e gestire eccezioni di disponibilità;
+  il ruolo staff consulta i dati senza permessi di modifica. Le scritture sono
+  transazionali, registrano l'autore e usano la revisione per rilevare modifiche
+  concorrenti. Il client Supabase usa la chiave pubblicabile (mai la
+  `service_role` o una chiave database); il sito statico richiede
+  `SUPABASE_PUBLISHABLE_KEY` nelle variabili Render. L'accesso non include
+  registrazione pubblica.
 - Il backoffice non modifica ancora menu, orari o disponibilità. Il primo owner
   e le membership vanno provisionati in modo controllato; non esiste ancora
   un'interfaccia di provisioning.
@@ -130,12 +137,16 @@ segreto o dato personale è incluso nell'endpoint pubblico menu.
 - Login/logout e selezione del ristorante tra le membership dell'utente.
 - Editor profilo e contatti; poi menu/prezzi/allergeni; poi orari e regole,
   tavoli/capienze, chiusure e documenti.
-- Vista prenotazioni giornaliera con filtri e azioni consentite per ruolo.
+- [x] Vista prenotazioni giornaliera con filtri data/stato, paginazione, inserimento
+  manuale, aggiornamento di stato/coperti/tavoli, cancellazione e gestione
+  eccezioni, con azioni limitate per ruolo e tenant.
 - Stati chiari per salvataggio, validazione, errore e pubblicazione; controlli
   responsive e accessibili.
 
 **Gate:** un owner pilota configura un tenant di prova senza interventi manuali
-su database o file JSON; uno staff vede solo le funzioni autorizzate.
+su database o file JSON; uno staff vede solo le funzioni autorizzate. La
+dashboard prenotazioni copre il gate operativo del backoffice, ma il provisioning
+e gli editor di profilo/menu/orari restano da realizzare.
 
 ### Fase 4 — URL cliente per tenant e flusso end-to-end
 

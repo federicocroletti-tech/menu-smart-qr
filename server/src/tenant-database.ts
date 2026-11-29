@@ -59,8 +59,17 @@ export interface StaffReservationUpdate {
   startsAt?: Date;
   endsAt?: Date;
   partySize?: number;
+  tableIds?: string[];
   reason: string;
   expectedRevision: number;
+}
+
+export interface RestaurantTableRecord {
+  id: string;
+  name: string;
+  minCapacity: number;
+  standardCapacity: number;
+  maxCapacity: number;
 }
 
 export interface AvailabilityRuleUpdate {
@@ -126,6 +135,10 @@ export interface TenantStore {
     restaurantId: string,
     filters: ReservationListFilters,
   ): Promise<ReservationPage | null>;
+  listRestaurantTables(
+    userId: string,
+    restaurantId: string,
+  ): Promise<RestaurantTableRecord[] | null>;
   createStaffReservation(
     userId: string,
     restaurantId: string,
@@ -155,6 +168,11 @@ export interface TenantStore {
     restaurantId: string,
     input: AvailabilityExceptionInput,
   ): Promise<{ id: string } | null>;
+  deleteAvailabilityException(
+    userId: string,
+    restaurantId: string,
+    exceptionId: string,
+  ): Promise<boolean>;
   listNotifications(
     userId: string,
     restaurantId: string,
@@ -185,6 +203,7 @@ interface ReservationRow extends QueryResultRow {
   guest_name: string | null;
   guest_phone: string | null;
   table_names: string[] | null;
+  table_ids: string[] | null;
 }
 
 const userIdSchema = z.string().uuid();
@@ -405,7 +424,9 @@ export function createTenantStore(pool: Pool): TenantStore {
                   guest.name AS guest_name,
                   guest.phone AS guest_phone,
                   array_agg(restaurant_table.name ORDER BY restaurant_table.name)
-                    FILTER (WHERE restaurant_table.id IS NOT NULL) AS table_names
+                    FILTER (WHERE restaurant_table.id IS NOT NULL) AS table_names,
+                  array_agg(restaurant_table.id::text ORDER BY restaurant_table.name)
+                    FILTER (WHERE restaurant_table.id IS NOT NULL) AS table_ids
            FROM reservations reservation
            JOIN restaurants rest ON rest.id = reservation.restaurant_id
            LEFT JOIN guests guest ON guest.id = reservation.guest_id
@@ -443,9 +464,44 @@ export function createTenantStore(pool: Pool): TenantStore {
             guestName: row.guest_name,
             guestPhone: row.guest_phone,
             tables: row.table_names ?? [],
+            tableIds: row.table_ids ?? [],
           })),
           hasMore,
         };
+      });
+    },
+    async listRestaurantTables(userId, restaurantId) {
+      return withAuthenticatedUser(pool, userId, async (client) => {
+        const membership = await client.query(
+          `SELECT 1 FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2 LIMIT 1`,
+          [userId, restaurantId],
+        );
+        if (!membership.rowCount) {
+          return null;
+        }
+        const result = await client.query<{
+          id: string;
+          name: string;
+          min_capacity: number;
+          standard_capacity: number;
+          max_capacity: number;
+        }>(
+          `SELECT table_record.id, table_record.name, table_record.min_capacity,
+                  table_record.standard_capacity, table_record.max_capacity
+           FROM restaurant_tables table_record
+           JOIN dining_areas area ON area.id = table_record.dining_area_id
+           WHERE area.restaurant_id = $1 AND table_record.active
+           ORDER BY table_record.name, table_record.id`,
+          [restaurantId],
+        );
+        return result.rows.map((row) => ({
+          id: row.id,
+          name: row.name,
+          minCapacity: row.min_capacity,
+          standardCapacity: row.standard_capacity,
+          maxCapacity: row.max_capacity,
+        }));
       });
     },
     async createStaffReservation(userId, restaurantId, input) {
@@ -521,6 +577,16 @@ export function createTenantStore(pool: Pool): TenantStore {
         const maximumCapacity = tables.rows.reduce((total, table) => total + table.max_capacity, 0);
         if (input.partySize < minimumCapacity || input.partySize > maximumCapacity) {
           throw new TenantStoreError(400, "Party size does not fit the selected tables");
+        }
+        const blocked = await client.query(
+          `SELECT 1 FROM table_blocks
+           WHERE table_id = ANY($1::uuid[])
+             AND starts_at < $3 AND ends_at > $2
+           LIMIT 1`,
+          [input.tableIds, input.startsAt, input.endsAt],
+        );
+        if (blocked.rowCount) {
+          throw new TenantStoreError(409, "A selected table is blocked during that time");
         }
 
         const guest = await client.query<{ id: string }>(
@@ -637,7 +703,10 @@ export function createTenantStore(pool: Pool): TenantStore {
         }
         if (
           nextStatus !== previousStatus &&
-          !canTransitionReservation(previousStatus, nextStatus)
+          (
+            nextStatus === "cancelled_by_guest" ||
+            !canTransitionReservation(previousStatus, nextStatus)
+          )
         ) {
           throw new TenantStoreError(409, "Reservation status transition is not allowed");
         }
@@ -648,19 +717,67 @@ export function createTenantStore(pool: Pool): TenantStore {
           throw new TenantStoreError(400, "Reservation end must be after its start");
         }
 
-        const capacity = await client.query<{ min_capacity: number; max_capacity: number }>(
-          `SELECT COALESCE(sum(t.min_capacity), 0)::integer AS min_capacity,
-                  COALESCE(sum(t.max_capacity), 0)::integer AS max_capacity
-           FROM reservation_tables rt
-           JOIN restaurant_tables t ON t.id = rt.table_id
-           WHERE rt.reservation_id = $1`,
-          [reservationId],
-        );
+        let assignedTables: Array<{ id: string; min_capacity: number; max_capacity: number }>;
+        if (input.tableIds !== undefined) {
+          const tables = await client.query<{
+            id: string;
+            min_capacity: number;
+            max_capacity: number;
+          }>(
+            `SELECT table_record.id, table_record.min_capacity, table_record.max_capacity
+             FROM restaurant_tables table_record
+             JOIN dining_areas area ON area.id = table_record.dining_area_id
+             WHERE area.restaurant_id = $1
+               AND table_record.id = ANY($2::uuid[])
+               AND table_record.active
+             ORDER BY table_record.id
+             FOR UPDATE OF table_record`,
+            [current.restaurant_id, input.tableIds],
+          );
+          if (tables.rowCount !== input.tableIds.length || input.tableIds.length === 0) {
+            throw new TenantStoreError(400, "One or more selected tables are invalid");
+          }
+          assignedTables = tables.rows;
+        } else {
+          const currentTables = await client.query<{
+            id: string;
+            min_capacity: number;
+            max_capacity: number;
+          }>(
+            `SELECT t.id, t.min_capacity, t.max_capacity
+             FROM reservation_tables rt
+             JOIN restaurant_tables t ON t.id = rt.table_id
+             WHERE rt.reservation_id = $1
+             ORDER BY t.id
+             FOR UPDATE OF t`,
+            [reservationId],
+          );
+          assignedTables = currentTables.rows;
+        }
+        const minCapacity = assignedTables.reduce((total, table) => total + table.min_capacity, 0);
+        const maxCapacity = assignedTables.reduce((total, table) => total + table.max_capacity, 0);
         if (
-          partySize < capacity.rows[0].min_capacity ||
-          partySize > capacity.rows[0].max_capacity
+          partySize < minCapacity ||
+          partySize > maxCapacity
         ) {
           throw new TenantStoreError(400, "Party size does not fit the assigned tables");
+        }
+        if (
+          (nextStatus === "confirmed" || nextStatus === "seated") &&
+          (input.tableIds !== undefined ||
+            startsAt.getTime() !== current.starts_at.getTime() ||
+            endsAt.getTime() !== current.ends_at.getTime())
+        ) {
+          const blocked = await client.query(
+            `SELECT 1 FROM table_blocks
+             WHERE table_id = ANY($1::uuid[])
+               AND starts_at < $3 AND ends_at > $2
+             LIMIT 1`,
+            [assignedTables.map(({ id }) => id), startsAt, endsAt],
+          );
+          if (blocked.rowCount) {
+            throw new TenantStoreError(409, "An assigned table is blocked during that time");
+          }
         }
 
         const updated = await client.query<{ revision: number }>(
@@ -681,12 +798,33 @@ export function createTenantStore(pool: Pool): TenantStore {
            RETURNING revision`,
           [reservationId, nextStatus, startsAt, endsAt, partySize, current.restaurant_id],
         );
-        await client.query(
-          `UPDATE reservation_tables
-           SET status = $2::reservation_status, starts_at = $3, ends_at = $4
-           WHERE reservation_id = $1`,
-          [reservationId, nextStatus, startsAt, endsAt],
+        const previousAssignmentIds = await client.query<{ table_id: string }>(
+          `SELECT table_id::text FROM reservation_tables WHERE reservation_id = $1`,
+          [reservationId],
         );
+        if (input.tableIds !== undefined) {
+          await client.query(
+            "DELETE FROM reservation_tables WHERE reservation_id = $1",
+            [reservationId],
+          );
+          if (nextStatus === "confirmed" || nextStatus === "seated") {
+            for (const table of assignedTables) {
+              await client.query(
+                `INSERT INTO reservation_tables
+                   (reservation_id, table_id, status, starts_at, ends_at)
+                 VALUES ($1, $2, $3::reservation_status, $4, $5)`,
+                [reservationId, table.id, nextStatus, startsAt, endsAt],
+              );
+            }
+          }
+        } else {
+          await client.query(
+            `UPDATE reservation_tables
+             SET status = $2::reservation_status, starts_at = $3, ends_at = $4
+             WHERE reservation_id = $1`,
+            [reservationId, nextStatus, startsAt, endsAt],
+          );
+        }
         await client.query(
           `INSERT INTO reservation_events
              (reservation_id, actor_type, actor_id, previous_status, new_status, reason, details)
@@ -702,13 +840,18 @@ export function createTenantStore(pool: Pool): TenantStore {
               startsAt,
               previousPartySize: current.party_size_current,
               partySize,
+              previousTableIds: previousAssignmentIds.rows.map(({ table_id }) => table_id),
+              tableIds: input.tableIds ?? previousAssignmentIds.rows.map(({ table_id }) => table_id),
             }),
           ],
         );
         const detailsChanged =
           startsAt.getTime() !== current.starts_at.getTime() ||
           endsAt.getTime() !== current.ends_at.getTime() ||
-          partySize !== current.party_size_current;
+          partySize !== current.party_size_current ||
+          (input.tableIds !== undefined &&
+            [...input.tableIds].sort().join(",") !==
+              previousAssignmentIds.rows.map(({ table_id }) => table_id).sort().join(","));
         if (previousStatus !== nextStatus || detailsChanged) {
           await client.query(
             `INSERT INTO notifications
@@ -847,6 +990,21 @@ export function createTenantStore(pool: Pool): TenantStore {
         return result.rows[0] ? { id: result.rows[0].id } : null;
       });
     },
+    async deleteAvailabilityException(userId, restaurantId, exceptionId) {
+      return withAuthenticatedUser(pool, userId, async (client) => {
+        const result = await client.query(
+          `DELETE FROM availability_exceptions exception
+           USING restaurant_memberships membership
+           WHERE exception.id = $1 AND exception.restaurant_id = $2
+             AND membership.restaurant_id = exception.restaurant_id
+             AND membership.user_id = $3
+             AND membership.role IN ('owner', 'admin')
+           RETURNING exception.id`,
+          [exceptionId, restaurantId, userId],
+        );
+        return result.rowCount === 1;
+      });
+    },
     async listNotifications(userId, restaurantId, limit) {
       return withAuthenticatedUser(pool, userId, async (client) => {
         const membership = await client.query(
@@ -896,7 +1054,9 @@ export function createTenantStore(pool: Pool): TenantStore {
                   guest.name AS guest_name,
                   guest.phone AS guest_phone,
                   array_agg(restaurant_table.name ORDER BY restaurant_table.name)
-                    FILTER (WHERE restaurant_table.id IS NOT NULL) AS table_names
+                    FILTER (WHERE restaurant_table.id IS NOT NULL) AS table_names,
+                  array_agg(restaurant_table.id::text ORDER BY restaurant_table.name)
+                    FILTER (WHERE restaurant_table.id IS NOT NULL) AS table_ids
            FROM reservations reservation
            JOIN restaurants rest ON rest.id = reservation.restaurant_id
            LEFT JOIN guests guest ON guest.id = reservation.guest_id
@@ -919,6 +1079,7 @@ export function createTenantStore(pool: Pool): TenantStore {
           guestName: row.guest_name,
           guestPhone: row.guest_phone,
           tables: row.table_names ?? [],
+          tableIds: row.table_ids ?? [],
         }));
       });
     },

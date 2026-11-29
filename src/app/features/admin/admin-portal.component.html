@@ -77,6 +77,26 @@
               (ngModelChange)="refreshReservations()"
             />
           </label>
+          <label>
+            Stato prenotazione
+            <select
+              [(ngModel)]="statusFilter"
+              name="reservationStatus"
+              (ngModelChange)="refreshReservations()"
+            >
+              <option value="">Tutti gli stati</option>
+              <option value="draft">Bozza</option>
+              <option value="holding">In attesa</option>
+              <option value="awaiting_guarantee">In attesa di garanzia</option>
+              <option value="confirmed">Confermata</option>
+              <option value="seated">Al tavolo</option>
+              <option value="completed">Completata</option>
+              <option value="cancelled_by_guest">Annullata dal cliente</option>
+              <option value="cancelled_by_restaurant">Annullata dal locale</option>
+              <option value="no_show">Non presentato</option>
+              <option value="expired">Scaduta</option>
+            </select>
+          </label>
         </div>
 
         <section class="reservations" aria-labelledby="reservations-title">
@@ -89,29 +109,227 @@
             <ul>
               @for (reservation of reservations; track reservation.id) {
                 <li>
-                  <div class="reservation-time">
-                    {{ reservation.startsAt | date: 'shortTime' }}
+                  <div class="reservation-summary">
+                    <div class="reservation-time">
+                      {{ reservation.startsAt | date: 'shortTime':selectedRestaurantTimeZone }}
+                    </div>
+                    <div class="reservation-details">
+                      <strong>{{ reservation.guestName || 'Cliente' }}</strong>
+                      <span>{{ reservation.partySize }} persone · {{ reservationStatus(reservation.status) }}</span>
+                      @if (reservation.guestPhone) {
+                        <a [href]="'tel:' + reservation.guestPhone">
+                          {{ reservation.guestPhone }}
+                        </a>
+                      }
+                    </div>
+                    <div class="reservation-tables">
+                      {{ reservation.tables.join(', ') || 'Tavolo da assegnare' }}
+                    </div>
                   </div>
-                  <div class="reservation-details">
-                    <strong>{{ reservation.guestName || 'Cliente' }}</strong>
-                    <span>{{ reservation.partySize }} persone · {{ reservationStatus(reservation.status) }}</span>
-                    @if (reservation.guestPhone) {
-                      <a [href]="'tel:' + reservation.guestPhone">
-                        {{ reservation.guestPhone }}
-                      </a>
-                    }
-                  </div>
-                  <div class="reservation-tables">
-                    {{ reservation.tables.join(', ') || 'Tavolo da assegnare' }}
-                  </div>
+                  @if (
+                    canManageSelectedRestaurant &&
+                    (reservation.status === 'confirmed' || reservation.status === 'seated') &&
+                    reservationEdits[reservation.id];
+                    as edit
+                  ) {
+                    <div class="reservation-actions">
+                      <label>
+                        Stato
+                        <select
+                          [ngModel]="edit.status"
+                          (ngModelChange)="edit.status = $event"
+                          [ngModelOptions]="{ standalone: true }"
+                        >
+                          <option [value]="reservation.status">
+                            Mantieni: {{ reservationStatus(reservation.status) }}
+                          </option>
+                          @for (status of availableTransitions(reservation.status); track status) {
+                            <option [value]="status">{{ reservationStatus(status) }}</option>
+                          }
+                        </select>
+                      </label>
+                      <label>
+                        Coperti
+                        <input
+                          type="number"
+                          min="1"
+                          max="100"
+                          [ngModel]="edit.partySize"
+                          (ngModelChange)="edit.partySize = $event"
+                          [ngModelOptions]="{ standalone: true }"
+                        />
+                      </label>
+                      <label>
+                        Tavoli assegnati
+                        <select
+                          multiple
+                          [ngModel]="edit.tableIds"
+                          (ngModelChange)="edit.tableIds = $event"
+                          [ngModelOptions]="{ standalone: true }"
+                        >
+                          @for (table of tables; track table.id) {
+                            <option [value]="table.id">
+                              {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
+                            </option>
+                          }
+                        </select>
+                      </label>
+                      <label>
+                        Motivo modifica
+                        <input
+                          type="text"
+                          maxlength="300"
+                          required
+                          [(ngModel)]="edit.reason"
+                          [ngModelOptions]="{ standalone: true }"
+                        />
+                      </label>
+                      <button
+                        type="button"
+                        [disabled]="isSaving || !edit.reason.trim() || edit.tableIds.length === 0 || !hasReservationChanges(reservation)"
+                        (click)="saveReservation(reservation)"
+                      >
+                        Salva modifiche
+                      </button>
+                    </div>
+                  }
                 </li>
               }
             </ul>
           }
+          <nav class="pagination" aria-label="Paginazione prenotazioni">
+            <button
+              type="button"
+              class="secondary-button"
+              [disabled]="isLoading || offset === 0"
+              (click)="previousPage()"
+            >
+              Precedenti
+            </button>
+            <span>Pagina {{ offset / 25 + 1 }}</span>
+            <button
+              type="button"
+              class="secondary-button"
+              [disabled]="isLoading || !hasMore"
+              (click)="nextPage()"
+            >
+              Successive
+            </button>
+          </nav>
         </section>
+
+        @if (canManageSelectedRestaurant) {
+          <section class="management-section" aria-labelledby="manual-title">
+            <h2 id="manual-title">Inserisci prenotazione manuale</h2>
+            <form class="management-form" (ngSubmit)="createManualReservation()">
+              <label>
+                Nome cliente
+                <input [(ngModel)]="manualReservation.name" name="guestName" required maxlength="120" />
+              </label>
+              <label>
+                Telefono
+                <input [(ngModel)]="manualReservation.phone" name="guestPhone" required maxlength="32" />
+              </label>
+              <label>
+                Email (facoltativa)
+                <input [(ngModel)]="manualReservation.email" name="guestEmail" type="email" maxlength="254" />
+              </label>
+              <label>
+                Coperti
+                <input [(ngModel)]="manualReservation.partySize" name="partySize" type="number" min="1" max="100" required />
+              </label>
+              <label>
+                Ora inizio
+                <input [(ngModel)]="manualReservation.startsAt" name="startsAt" type="time" required />
+              </label>
+              <label>
+                Ora fine
+                <input [(ngModel)]="manualReservation.endsAt" name="endsAt" type="time" required />
+              </label>
+              <label>
+                Tavoli
+                <select [(ngModel)]="manualReservation.tableIds" name="tableIds" multiple required>
+                  @for (table of tables; track table.id) {
+                    <option [value]="table.id">
+                      {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
+                    </option>
+                  }
+                </select>
+              </label>
+              <label>
+                Motivo/informazioni
+                <input [(ngModel)]="manualReservation.reason" name="reason" required maxlength="300" />
+              </label>
+              <button type="submit" [disabled]="isSaving || tables.length === 0">
+                {{ isSaving ? 'Salvataggio...' : 'Crea prenotazione' }}
+              </button>
+            </form>
+            @if (tables.length === 0) {
+              <p class="notice">Non ci sono tavoli attivi disponibili per questo ristorante.</p>
+            }
+          </section>
+
+          <section class="management-section" aria-labelledby="exceptions-title">
+            <h2 id="exceptions-title">Eccezioni disponibilità · {{ date }}</h2>
+            @if (exceptions.length > 0) {
+              <ul class="exception-list">
+                @for (exception of exceptions; track exception.id) {
+                  <li>
+                    <span>
+                      {{ exception.closed ? 'Locale chiuso' : exception.opensAt + '–' + exception.closesAt }}
+                      · {{ exception.reason }}
+                    </span>
+                    <button
+                      type="button"
+                      class="secondary-button"
+                      [disabled]="isSaving"
+                      (click)="deleteAvailabilityException(exception.id)"
+                    >
+                      Rimuovi
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+            <form class="management-form" (ngSubmit)="saveAvailabilityException()">
+              <label class="checkbox-label">
+                <input
+                  [(ngModel)]="availabilityException.closed"
+                  name="exceptionClosed"
+                  type="checkbox"
+                />
+                Chiusura per l’intera giornata
+              </label>
+              @if (!availabilityException.closed) {
+                <label>
+                  Apertura
+                  <input [(ngModel)]="availabilityException.opensAt" name="exceptionOpensAt" type="time" required />
+                </label>
+                <label>
+                  Chiusura
+                  <input [(ngModel)]="availabilityException.closesAt" name="exceptionClosesAt" type="time" required />
+                </label>
+              }
+              <label>
+                Motivo
+                <input [(ngModel)]="availabilityException.reason" name="exceptionReason" required maxlength="300" />
+              </label>
+              <button type="submit" [disabled]="isSaving">
+                {{ isSaving ? 'Salvataggio...' : 'Salva eccezione' }}
+              </button>
+            </form>
+          </section>
+        } @else {
+          <p class="notice" role="status">
+            Il ruolo staff può consultare le prenotazioni; le modifiche sono riservate agli amministratori del ristorante.
+          </p>
+        }
       }
     }
 
+    @if (successMessage) {
+      <p class="notice notice--success" role="status">{{ successMessage }}</p>
+    }
     @if (errorMessage) {
       <p class="notice notice--error" role="alert">{{ errorMessage }}</p>
     }

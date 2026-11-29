@@ -28,34 +28,51 @@ describe("reservation API request handling", () => {
   let queriedRestaurantId: string | null = null;
   let queriedFilters: ReservationListFilters | null = null;
   const testUserId = "c84c21a7-bca6-481a-bffd-469db59d18b7";
+  const otherUserId = "f9c10b1e-e664-4c7f-9f2b-6e16d8d344a0";
   const tokenVerifier: AccessTokenVerifier = {
     async verify(accessToken) {
-      return accessToken === "valid-token"
-        ? { id: testUserId }
-        : null;
+      if (accessToken === "valid-token") {
+        return { id: testUserId };
+      }
+      if (accessToken === "other-valid-token") {
+        return { id: otherUserId };
+      }
+      return null;
     },
   };
   const tenantStore: TenantStore = {
     async listRestaurantsForUser(userId) {
       queriedUserId = userId;
-      return [
-        {
+      return userId === testUserId
+        ? [{
           restaurantId: "restaurant-one",
           name: "Restaurant One",
           timeZone: "Europe/Rome",
           role: "owner",
-        },
-      ];
+        }]
+        : userId === otherUserId
+        ? [{
+          restaurantId: "restaurant-two",
+          name: "Restaurant Two",
+          timeZone: "Europe/Rome",
+          role: "staff",
+        }]
+        : [];
     },
     async listReservationsForRestaurant(userId, restaurantId, filters) {
       queriedUserId = userId;
       queriedRestaurantId = restaurantId;
       queriedFilters = filters;
-      if (userId !== testUserId || restaurantId !== "restaurant-one") {
+      if (
+        !(
+          (userId === testUserId && restaurantId === "restaurant-one") ||
+          (userId === otherUserId && restaurantId === "restaurant-two")
+        )
+      ) {
         return null;
       }
       return {
-        reservations: [
+        reservations: userId === testUserId ? [
           {
             id: "reservation-one",
             status: "confirmed",
@@ -66,10 +83,28 @@ describe("reservation API request handling", () => {
             guestName: "Ada Guest",
             guestPhone: "+393331234567",
             tables: ["A1"],
+            tableIds: ["52fdfc07-2182-454f-963f-5f0f9a621d72"],
           },
-        ],
+        ] : [],
         hasMore: false,
       };
+    },
+    async listRestaurantTables(userId, restaurantId) {
+      if (
+        !(
+          (userId === testUserId && restaurantId === "restaurant-one") ||
+          (userId === otherUserId && restaurantId === "restaurant-two")
+        )
+      ) {
+        return null;
+      }
+      return [{
+        id: "52fdfc07-2182-454f-963f-5f0f9a621d72",
+        name: "A1",
+        minCapacity: 1,
+        standardCapacity: 2,
+        maxCapacity: 4,
+      }];
     },
     async canManageRestaurant(userId, restaurantId) {
       return userId === testUserId && restaurantId === "restaurant-one";
@@ -86,6 +121,9 @@ describe("reservation API request handling", () => {
     },
     async listAvailabilityExceptions() {
       return [];
+    },
+    async deleteAvailabilityException() {
+      return false;
     },
     async listTableBlocks() {
       return [];
@@ -122,6 +160,7 @@ describe("reservation API request handling", () => {
         guestName: "=HYPERLINK(\"https://example.test\")",
         guestPhone: "+393331234567",
         tables: ["A1"],
+        tableIds: ["52fdfc07-2182-454f-963f-5f0f9a621d72"],
       }];
     },
   };
@@ -448,6 +487,7 @@ describe("reservation API request handling", () => {
           guestName: "Ada Guest",
           guestPhone: "+393331234567",
           tables: ["A1"],
+          tableIds: ["52fdfc07-2182-454f-963f-5f0f9a621d72"],
         },
       ],
       hasMore: false,
@@ -459,6 +499,77 @@ describe("reservation API request handling", () => {
       status: "confirmed",
       limit: 1,
       offset: 0,
+    });
+  });
+
+  it("isolates staff reservation lists and table choices across users and tenants", async () => {
+    const otherTenantResponse = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-one/reservations?date=2030-01-01`,
+      { headers: { Authorization: "Bearer other-valid-token" } },
+    );
+    expect(otherTenantResponse.status).toBe(404);
+
+    const ownTenantResponse = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-two/reservations?date=2030-01-01`,
+      { headers: { Authorization: "Bearer other-valid-token" } },
+    );
+    expect(ownTenantResponse.status).toBe(200);
+    expect(await ownTenantResponse.json()).toMatchObject({
+      restaurantId: "restaurant-two",
+      reservations: [],
+    });
+
+    const tablesResponse = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-two/tables`,
+      { headers: { Authorization: "Bearer other-valid-token" } },
+    );
+    expect(tablesResponse.status).toBe(200);
+    expect(await tablesResponse.json()).toMatchObject({
+      tables: [{ name: "A1", maxCapacity: 4 }],
+    });
+
+    const deniedWrite = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-two/reservations`,
+      {
+        method: "POST",
+        headers: {
+          Authorization: "Bearer other-valid-token",
+          "Content-Type": "application/json",
+          "Idempotency-Key": "staff-role-cannot-write",
+        },
+        body: JSON.stringify({
+          startsAt: "2030-01-01T18:00:00.000Z",
+          endsAt: "2030-01-01T20:00:00.000Z",
+          partySize: 2,
+          tableIds: ["52fdfc07-2182-454f-963f-5f0f9a621d72"],
+          guest: { name: "Ada Guest", phone: "+393331234567" },
+          reason: "Phone booking",
+        }),
+      },
+    );
+    expect(deniedWrite.status).toBe(404);
+  });
+
+  it("validates table assignment IDs and reservation status fields before updating", async () => {
+    const response = await fetch(
+      `${baseUrl}/api/v1/admin/reservations/52fdfc07-2182-454f-963f-5f0f9a621d72`,
+      {
+        method: "PATCH",
+        headers: {
+          Authorization: "Bearer valid-token",
+          "Content-Type": "application/json",
+          "If-Match": '"1"',
+        },
+        body: JSON.stringify({
+          status: "not-a-reservation-status",
+          tableIds: ["not-a-uuid"],
+          reason: "Change request",
+        }),
+      },
+    );
+    expect(response.status).toBe(400);
+    await expect(response.json()).resolves.toEqual({
+      error: "Invalid reservation update request",
     });
   });
 

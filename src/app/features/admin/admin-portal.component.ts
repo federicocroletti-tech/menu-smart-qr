@@ -7,10 +7,20 @@ import type { Session } from '@supabase/supabase-js';
 
 import {
   AdminApiService,
+  type AdminAvailabilityException,
   type AdminReservation,
+  type AdminRestaurantTable,
   type RestaurantMembership,
 } from '../../core/services/admin-api.service';
+import type { ReservationStatus } from '../../core/services/reservation-api.service';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
+
+interface ReservationEdit {
+  status: ReservationStatus;
+  partySize: number;
+  tableIds: string[];
+  reason: string;
+}
 
 @Component({
   selector: 'app-admin-portal',
@@ -26,11 +36,36 @@ export class AdminPortalComponent implements OnInit {
   restaurants: RestaurantMembership[] = [];
   selectedRestaurantId = '';
   date = this.today();
+  statusFilter: ReservationStatus | '' = '';
+  offset = 0;
+  hasMore = false;
   reservations: AdminReservation[] = [];
+  tables: AdminRestaurantTable[] = [];
+  exceptions: AdminAvailabilityException[] = [];
+  reservationEdits: Record<string, ReservationEdit> = {};
+  manualReservation = {
+    name: '',
+    phone: '',
+    email: '',
+    partySize: 2,
+    startsAt: '18:00',
+    endsAt: '20:00',
+    tableIds: [] as string[],
+    reason: '',
+  };
+  availabilityException = {
+    closed: true,
+    opensAt: '09:00',
+    closesAt: '17:00',
+    reason: '',
+  };
   isLoading = false;
   isSigningIn = false;
+  isSaving = false;
   errorMessage = '';
+  successMessage = '';
   readonly isAuthConfigured: boolean;
+  private loadSequence = 0;
 
   constructor(
     private readonly auth: AdminAuthService,
@@ -67,6 +102,7 @@ export class AdminPortalComponent implements OnInit {
   }
 
   async signOut(): Promise<void> {
+    this.loadSequence += 1;
     this.errorMessage = '';
     try {
       await this.auth.signOut();
@@ -74,6 +110,11 @@ export class AdminPortalComponent implements OnInit {
       this.restaurants = [];
       this.selectedRestaurantId = '';
       this.reservations = [];
+      this.tables = [];
+      this.exceptions = [];
+      this.reservationEdits = {};
+      this.hasMore = false;
+      this.isLoading = false;
     } catch (error: unknown) {
       console.error('Backoffice sign-out failed:', error);
       this.errorMessage = 'Non è stato possibile uscire. Riprova.';
@@ -81,11 +122,220 @@ export class AdminPortalComponent implements OnInit {
   }
 
   async selectRestaurant(): Promise<void> {
+    this.offset = 0;
+    this.manualReservation.tableIds = [];
     await this.loadReservations();
   }
 
   async refreshReservations(): Promise<void> {
+    this.offset = 0;
     await this.loadReservations();
+  }
+
+  async previousPage(): Promise<void> {
+    this.offset = Math.max(0, this.offset - 25);
+    await this.loadReservations();
+  }
+
+  async nextPage(): Promise<void> {
+    if (!this.hasMore) {
+      return;
+    }
+    this.offset += 25;
+    await this.loadReservations();
+  }
+
+  get canManageSelectedRestaurant(): boolean {
+    const role = this.restaurants.find(
+      (restaurant) => restaurant.restaurantId === this.selectedRestaurantId,
+    )?.role;
+    return role === 'owner' || role === 'admin';
+  }
+
+  get selectedRestaurantTimeZone(): string | undefined {
+    return this.restaurants.find(
+      (restaurant) => restaurant.restaurantId === this.selectedRestaurantId,
+    )?.timeZone;
+  }
+
+  availableTransitions(status: ReservationStatus): ReservationStatus[] {
+    if (status === 'confirmed') {
+      return ['seated', 'cancelled_by_restaurant', 'no_show'];
+    }
+    if (status === 'seated') {
+      return ['completed'];
+    }
+    return [];
+  }
+
+  hasReservationChanges(reservation: AdminReservation): boolean {
+    const edit = this.reservationEdits[reservation.id];
+    return Boolean(
+      edit &&
+        (
+          edit.status !== reservation.status ||
+          edit.partySize !== reservation.partySize ||
+          [...edit.tableIds].sort().join(',') !==
+            [...reservation.tableIds].sort().join(',')
+        ),
+    );
+  }
+
+  async createManualReservation(): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId || this.isSaving) {
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.isSaving = true;
+    try {
+      await firstValueFrom(this.adminApi.createReservation(
+        this.selectedRestaurantId,
+        {
+          startsAt: this.localDateTimeToIso(
+            this.date,
+            this.manualReservation.startsAt,
+            this.selectedRestaurantTimeZone,
+          ),
+          endsAt: this.localDateTimeToIso(
+            this.manualReservation.startsAt < this.manualReservation.endsAt
+              ? this.date
+              : this.nextDate(this.date),
+            this.manualReservation.endsAt,
+            this.selectedRestaurantTimeZone,
+          ),
+          partySize: this.manualReservation.partySize,
+          tableIds: this.manualReservation.tableIds,
+          guest: {
+            name: this.manualReservation.name.trim(),
+            phone: this.manualReservation.phone.trim(),
+            ...(this.manualReservation.email.trim()
+              ? { email: this.manualReservation.email.trim() }
+              : {}),
+          },
+          reason: this.manualReservation.reason.trim(),
+        },
+        this.session.access_token,
+        crypto.randomUUID(),
+      ));
+      this.successMessage = 'Prenotazione inserita.';
+      this.manualReservation.name = '';
+      this.manualReservation.phone = '';
+      this.manualReservation.email = '';
+      this.manualReservation.reason = '';
+      await this.loadReservations();
+    } catch (error: unknown) {
+      console.error('Failed to create staff reservation:', error);
+      this.errorMessage = this.apiErrorMessage(
+        error,
+        'Non è stato possibile inserire la prenotazione. Verifica tavolo e capienza.',
+      );
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  async saveReservation(reservation: AdminReservation): Promise<void> {
+    if (!this.session || this.isSaving) {
+      return;
+    }
+    const edit = this.reservationEdits[reservation.id];
+    if (!edit) {
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.isSaving = true;
+    try {
+      await firstValueFrom(this.adminApi.updateReservation(
+        reservation.id,
+        reservation.revision,
+        {
+          ...(edit.status !== reservation.status ? { status: edit.status } : {}),
+          ...(edit.partySize !== reservation.partySize
+            ? { partySize: edit.partySize }
+            : {}),
+          ...(edit.tableIds.join(',') !== reservation.tableIds.join(',')
+            ? { tableIds: edit.tableIds }
+            : {}),
+          reason: edit.reason.trim(),
+        },
+        this.session.access_token,
+      ));
+      this.successMessage = 'Prenotazione aggiornata.';
+      await this.loadReservations();
+    } catch (error: unknown) {
+      console.error('Failed to update staff reservation:', error);
+      this.errorMessage = this.apiErrorMessage(
+        error,
+        'Non è stato possibile aggiornare la prenotazione. Potrebbe essere stata modificata da un altro operatore.',
+      );
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  async saveAvailabilityException(): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId || this.isSaving) {
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.isSaving = true;
+    try {
+      await firstValueFrom(this.adminApi.upsertAvailabilityException(
+        this.selectedRestaurantId,
+        {
+          date: this.date,
+          closed: this.availabilityException.closed,
+          ...(!this.availabilityException.closed
+            ? {
+                opensAt: this.availabilityException.opensAt,
+                closesAt: this.availabilityException.closesAt,
+              }
+            : {}),
+          reason: this.availabilityException.reason.trim(),
+        },
+        this.session.access_token,
+      ));
+      this.availabilityException.reason = '';
+      this.successMessage = 'Eccezione salvata.';
+      await this.loadReservations();
+    } catch (error: unknown) {
+      console.error('Failed to save availability exception:', error);
+      this.errorMessage = this.apiErrorMessage(
+        error,
+        'Non è stato possibile salvare l’eccezione.',
+      );
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  async deleteAvailabilityException(exceptionId: string): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId || this.isSaving) {
+      return;
+    }
+    this.errorMessage = '';
+    this.successMessage = '';
+    this.isSaving = true;
+    try {
+      await firstValueFrom(this.adminApi.deleteAvailabilityException(
+        this.selectedRestaurantId,
+        exceptionId,
+        this.session.access_token,
+      ));
+      this.successMessage = 'Eccezione rimossa.';
+      await this.loadReservations();
+    } catch (error: unknown) {
+      console.error('Failed to delete availability exception:', error);
+      this.errorMessage = this.apiErrorMessage(
+        error,
+        'Non è stato possibile rimuovere l’eccezione.',
+      );
+    } finally {
+      this.isSaving = false;
+    }
   }
 
   reservationStatus(status: AdminReservation['status']): string {
@@ -125,55 +375,110 @@ export class AdminPortalComponent implements OnInit {
       return;
     }
 
+    const sequence = ++this.loadSequence;
     this.isLoading = true;
     this.errorMessage = '';
     try {
       const response = await firstValueFrom(
         this.adminApi.getRestaurants(this.session.access_token),
       );
+      if (sequence !== this.loadSequence) {
+        return;
+      }
       this.restaurants = response.restaurants;
       this.selectedRestaurantId = this.restaurants[0]?.restaurantId ?? '';
       if (this.selectedRestaurantId) {
         await this.loadReservations();
       } else {
         this.reservations = [];
+        this.tables = [];
+        this.exceptions = [];
       }
     } catch (error: unknown) {
+      if (sequence !== this.loadSequence) {
+        return;
+      }
       console.error('Failed to load restaurant memberships:', error);
       this.errorMessage = this.apiErrorMessage(
         error,
         'Non è stato possibile caricare i ristoranti associati all’account.',
       );
     } finally {
-      this.isLoading = false;
+      if (sequence === this.loadSequence) {
+        this.isLoading = false;
+      }
     }
   }
 
   private async loadReservations(): Promise<void> {
+    const sequence = ++this.loadSequence;
+    this.reservations = [];
+    this.tables = [];
+    this.exceptions = [];
+    this.hasMore = false;
     if (!this.session || !this.selectedRestaurantId || !this.date) {
-      this.reservations = [];
       return;
     }
 
+    const restaurantId = this.selectedRestaurantId;
+    const date = this.date;
     this.isLoading = true;
     this.errorMessage = '';
     try {
       const response = await firstValueFrom(
         this.adminApi.getReservations(
-          this.selectedRestaurantId,
-          this.date,
+          restaurantId,
+          date,
           this.session.access_token,
+          this.statusFilter,
+          this.offset,
         ),
       );
+      if (sequence !== this.loadSequence) {
+        return;
+      }
       this.reservations = response.reservations;
+      this.hasMore = response.hasMore;
+      this.reservationEdits = Object.fromEntries(
+        response.reservations.map((reservation) => [
+          reservation.id,
+          {
+            status: reservation.status,
+            partySize: reservation.partySize,
+            tableIds: [...reservation.tableIds],
+            reason: '',
+          },
+        ]),
+      );
+      const [tableResult, exceptionResult] = await Promise.all([
+        firstValueFrom(this.adminApi.getTables(
+          restaurantId,
+          this.session.access_token,
+        )),
+        firstValueFrom(this.adminApi.getAvailabilityExceptions(
+          restaurantId,
+          date,
+          this.session.access_token,
+        )),
+      ]);
+      if (sequence !== this.loadSequence) {
+        return;
+      }
+      this.tables = tableResult.tables;
+      this.exceptions = exceptionResult.exceptions;
     } catch (error: unknown) {
+      if (sequence !== this.loadSequence) {
+        return;
+      }
       console.error('Failed to load restaurant reservations:', error);
       this.errorMessage = this.apiErrorMessage(
         error,
         'Non è stato possibile caricare le prenotazioni.',
       );
     } finally {
-      this.isLoading = false;
+      if (sequence === this.loadSequence) {
+        this.isLoading = false;
+      }
     }
   }
 
@@ -185,7 +490,61 @@ export class AdminPortalComponent implements OnInit {
     if (error instanceof HttpErrorResponse && error.status === 404) {
       return 'Non hai accesso a questo ristorante oppure non esiste.';
     }
+    if (error instanceof HttpErrorResponse && error.status === 403) {
+      return 'Il tuo ruolo non è autorizzato a modificare questi dati.';
+    }
     return fallback;
+  }
+
+  private localDateTimeToIso(date: string, time: string, timeZone?: string): string {
+    const [year, month, day] = date.split('-').map(Number);
+    const [hour, minute] = time.split(':').map(Number);
+    if (!year || !month || !day || hour === undefined || minute === undefined) {
+      throw new Error('Invalid restaurant date or time');
+    }
+
+    const target = Date.UTC(year, month - 1, day, hour, minute);
+    const zone = timeZone || Intl.DateTimeFormat().resolvedOptions().timeZone;
+    const formatter = new Intl.DateTimeFormat('en-CA', {
+      timeZone: zone,
+      year: 'numeric',
+      month: '2-digit',
+      day: '2-digit',
+      hour: '2-digit',
+      minute: '2-digit',
+      hourCycle: 'h23',
+    });
+    let timestamp = target;
+    let observed = '';
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      const parts = Object.fromEntries(
+        formatter.formatToParts(new Date(timestamp)).map(({ type, value }) => [type, value]),
+      );
+      observed = `${parts['year']}-${parts['month']}-${parts['day']}T${parts['hour']}:${parts['minute']}`;
+      const represented = Date.UTC(
+        Number(parts['year']),
+        Number(parts['month']) - 1,
+        Number(parts['day']),
+        Number(parts['hour']),
+        Number(parts['minute']),
+      );
+      const difference = target - represented;
+      if (difference === 0) {
+        return new Date(timestamp).toISOString();
+      }
+      timestamp += difference;
+    }
+    throw new Error(`Local time does not exist in ${zone}: ${date}T${time} (${observed})`);
+  }
+
+  private nextDate(date: string): string {
+    const next = new Date(`${date}T00:00:00`);
+    next.setDate(next.getDate() + 1);
+    return [
+      next.getFullYear(),
+      String(next.getMonth() + 1).padStart(2, '0'),
+      String(next.getDate()).padStart(2, '0'),
+    ].join('-');
   }
 
   private today(): string {
