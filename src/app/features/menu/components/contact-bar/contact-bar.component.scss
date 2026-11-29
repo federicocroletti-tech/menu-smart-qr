@@ -28,6 +28,16 @@ a {
   font-weight: 600;
 }
 
+.whatsapp-unavailable {
+  flex: 1 1 0;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  color: var(--color-muted, #475569);
+  font-size: 0.875rem;
+}
+
 @media (min-width: 900px) {
   .contact-bar {
     position: static;

@@ -13,6 +13,10 @@
     >
       {{ translationService.translate('whatsapp') }}
     </a>
+  } @else {
+    <span class="whatsapp-unavailable" role="status">
+      {{ translationService.translate('whatsappUnavailable') }}
+    </span>
   }
   @if (mapUrl; as url) {
     <a

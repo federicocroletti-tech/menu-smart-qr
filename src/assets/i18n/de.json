@@ -48,6 +48,7 @@
   "sendWhatsAppOrder": "Bestellung über WhatsApp senden",
   "whatsappUnavailable": "Für diesen Betrieb ist kein WhatsApp-Kontakt konfiguriert.",
   "orderWhatsappIntro": "Hallo! Ich möchte diese Bestellung aufgeben:",
+  "unitPrice": "pro Stück",
   "reservationWhatsappIntro": "Hallo! Ich möchte diese Reservierung anfragen. Können Sie die Verfügbarkeit bestätigen?",
   "reservationWhatsappUnavailable": "Dieser Betrieb hat keinen WhatsApp-Kontakt für Reservierungen eingerichtet.",
   "reserveOnline": "Online-Reservierung fortsetzen",
