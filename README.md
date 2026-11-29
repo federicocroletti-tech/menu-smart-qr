@@ -146,8 +146,9 @@ npm run server:start
 In un secondo terminale, `npm start` avvia Angular e inoltra `/api` a
 `localhost:3000`. Verifica API e log di deploy; `npm run server:test` esegue i
 test HTTP/unitari e `npm run server:build` controlla la compilazione del server.
-`npm run test:e2e` avvia il sito e verifica nel browser Chromium nome accessibile,
-focus e chiusura della finestra prenotazioni. La CI installa Chromium e usa un
+`npm run test:e2e` avvia il sito e verifica nel browser Chromium il caricamento
+del menu da URL tenant e nome accessibile, focus e chiusura della finestra
+prenotazioni. La CI controlla anche le dipendenze npm, installa Chromium e usa un
 PostgreSQL temporaneo: crea lo schema auth di test, applica tutte le migrazioni e
 richiede che la suite di concorrenza prenotazioni venga eseguita (non saltata).
 Per usare il database Neon isolato di test, configura localmente

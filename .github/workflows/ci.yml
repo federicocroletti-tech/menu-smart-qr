@@ -58,6 +58,9 @@ jobs:
       - name: Install dependencies
         run: npx --yes npm@11.6.2 ci
 
+      - name: Audit npm dependencies
+        run: npm audit --audit-level=high
+
       - name: Build reservation API
         run: npm run server:build
 

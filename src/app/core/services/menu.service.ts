@@ -48,12 +48,12 @@ export class MenuService {
               .filter((category): category is MenuCategory => category !== null)
               .sort((a, b) => a.order - b.order);
           }),
+          catchError((error: unknown) => {
+            console.error('Failed to load restaurant menu:', error);
+            return of([]);
+          }),
         ),
       ),
-      catchError((error: unknown) => {
-        console.error('Failed to load restaurant menu:', error);
-        return of([]);
-      }),
       shareReplay(1),
     );
   }
