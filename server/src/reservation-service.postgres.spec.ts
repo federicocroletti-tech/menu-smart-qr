@@ -176,19 +176,6 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
        RETURNING id`,
       [restaurantId],
     );
-    await pool.query(
-      `INSERT INTO restaurant_tables
-         (dining_area_id, name, shape, x, y, width, height,
-          min_capacity, standard_capacity, max_capacity)
-       VALUES ($1, 'T1', 'square', 0.1, 0.1, 0.2, 0.2, 1, 2, 4)`,
-      [diningArea.rows[0].id],
-    );
-    const rlsDiningArea = await pool.query<{ id: string }>(
-      `INSERT INTO dining_areas (restaurant_id, name)
-       VALUES ($1, 'RLS test area')
-       RETURNING id`,
-      [restaurantId],
-    );
     const rlsTables = await pool.query<{ id: string; name: string }>(
       `INSERT INTO restaurant_tables
          (dining_area_id, name, shape, x, y, width, height,
@@ -196,7 +183,7 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
        VALUES ($1, 'T1', 'square', 0.1, 0.1, 0.2, 0.2, 1, 2, 4),
               ($1, 'T2', 'square', 0.3, 0.1, 0.2, 0.2, 1, 2, 4)
        RETURNING id, name`,
-      [rlsDiningArea.rows[0].id],
+      [diningArea.rows[0].id],
     );
     rlsTableId = rlsTables.rows.find(({ name }) => name === "T1")!.id;
     rlsSecondTableId = rlsTables.rows.find(({ name }) => name === "T2")!.id;
@@ -361,6 +348,9 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
       { date: reservationDate, limit: 10, offset: 0 },
     );
     expect(ownerPage?.reservations.map(({ id }) => id)).toContain(rlsReservationId);
+    expect(
+      ownerPage?.reservations.find(({ id }) => id === rlsReservationId)?.tableIds,
+    ).toContain(rlsTableId);
 
     const otherTenantRows = await withAuthenticatedUser(
       pool,
@@ -400,8 +390,21 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
         "UPDATE restaurant_tables SET id = id WHERE id = $1",
         [rlsTableId],
       ),
+    ).then(
+      (result) => result.rowCount,
+      (error: unknown) => {
+        if (
+          typeof error === "object" &&
+          error !== null &&
+          "code" in error &&
+          error.code === "42501"
+        ) {
+          return 0;
+        }
+        throw error;
+      },
     );
-    expect(tableUpdate.rowCount).toBe(0);
+    expect(tableUpdate).toBe(0);
 
     const manualRequest = {
       startsAt: new Date(`${reservationDate}T21:00:00.000Z`),
@@ -458,6 +461,22 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
 
   it("applies valid staff status transitions server-side", async () => {
     const store = createTenantStore(pool);
+    const assignedTables = await withAuthenticatedUser(
+      pool,
+      rlsOwnerId,
+      (client) => client.query(
+        `SELECT t.id, t.min_capacity, t.max_capacity
+         FROM reservation_tables rt
+         JOIN restaurant_tables t ON t.id = rt.table_id
+         WHERE rt.reservation_id = $1`,
+        [rlsReservationId],
+      ),
+    );
+    expect(assignedTables.rows).toHaveLength(1);
+    expect(assignedTables.rows[0]).toMatchObject({
+      min_capacity: 1,
+      max_capacity: 4,
+    });
     const reseated = await store.updateReservationForStaff(
       rlsOwnerId,
       rlsReservationId,
