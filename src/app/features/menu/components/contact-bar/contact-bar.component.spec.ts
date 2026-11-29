@@ -67,4 +67,29 @@ describe('ContactBarComponent map link', () => {
     fixture.detectChanges();
     expect(fixture.nativeElement.querySelector('a[aria-label="map"]')).toBeNull();
   });
+
+  it('uses the configured WhatsApp number and reports when it is unavailable', () => {
+    const fixture = TestBed.createComponent(ContactBarComponent);
+    const client = createClient();
+    fixture.componentRef.setInput('client', {
+      ...client,
+      contacts: { whatsapp: '+39 333 1234567', phone: '+39 02 1234567' },
+    });
+    fixture.detectChanges();
+
+    const whatsappLink = fixture.nativeElement.querySelector(
+      'a[aria-label="whatsapp"]',
+    ) as HTMLAnchorElement;
+    expect(new URL(whatsappLink.href).pathname).toBe('/393331234567');
+
+    fixture.componentRef.setInput('client', {
+      ...client,
+      contacts: { phone: '+39 02 1234567' },
+    });
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('a[aria-label="whatsapp"]')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="status"]')?.textContent)
+      .toContain('whatsappUnavailable');
+  });
 });

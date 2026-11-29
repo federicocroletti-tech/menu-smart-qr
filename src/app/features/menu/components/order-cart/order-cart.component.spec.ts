@@ -51,7 +51,8 @@ describe('OrderCartComponent', () => {
           useValue: {
             getCurrentLanguage: () => 'it',
             getLocalizedValue: (value: { it?: string }) => value.it ?? '',
-            translate: (key: string) => key,
+            translate: (key: string) =>
+              ({ orderWhatsappIntro: 'Ordine', total: 'Totale', unitPrice: 'cad.' }[key] ?? key),
           },
         },
       ],
@@ -62,6 +63,7 @@ describe('OrderCartComponent', () => {
     const fixture = TestBed.createComponent(OrderCartComponent);
     const cart = TestBed.inject(OrderCartService);
     fixture.componentInstance.client = client;
+    expect(fixture.componentInstance.whatsappUrl).toBeNull();
     fixture.componentInstance.isOpen = true;
     fixture.detectChanges();
     cart.add(item);
@@ -76,6 +78,39 @@ describe('OrderCartComponent', () => {
     expect(fixture.nativeElement.querySelector('.cart-empty')?.textContent)
       .toContain('emptyCart');
     expect(fixture.nativeElement.textContent).not.toContain('whatsappUnavailable');
+  });
+
+  it('includes localized item names, quantities, unit prices, and a total in the WhatsApp order', () => {
+    const fixture = TestBed.createComponent(OrderCartComponent);
+    const cart = TestBed.inject(OrderCartService);
+    fixture.componentInstance.client = client;
+    fixture.detectChanges();
+    cart.add(item);
+    cart.add(item);
+
+    const whatsappUrl = new URL(fixture.componentInstance.whatsappUrl!);
+    const message = whatsappUrl.searchParams.get('text')!;
+
+    expect(whatsappUrl.hostname).toBe('wa.me');
+    expect(whatsappUrl.pathname).toBe('/390000000000');
+    expect(message).toContain('2x Pizza');
+    expect(message).toContain('5,00');
+    expect(message).toContain('cad.');
+    expect(message).toContain('Totale: 10,00');
+  });
+
+  it('shows an explicit unavailable state when WhatsApp is not configured', () => {
+    const fixture = TestBed.createComponent(OrderCartComponent);
+    const cart = TestBed.inject(OrderCartService);
+    fixture.componentInstance.client = { ...client, contacts: {} };
+    fixture.componentInstance.isOpen = true;
+    fixture.detectChanges();
+    cart.add(item);
+    fixture.detectChanges();
+
+    expect(fixture.nativeElement.querySelector('.checkout')).toBeNull();
+    expect(fixture.nativeElement.querySelector('[role="alert"]')?.textContent)
+      .toContain('whatsappUnavailable');
   });
 
   it('shows the computed order total and clears the cart from its action button', () => {

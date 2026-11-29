@@ -48,6 +48,7 @@
   "sendWhatsAppOrder": "Invia ordine su WhatsApp",
   "whatsappUnavailable": "Contatto WhatsApp non configurato per questo locale.",
   "orderWhatsappIntro": "Ciao! Vorrei effettuare questo ordine:",
+  "unitPrice": "cad.",
   "reservationWhatsappIntro": "Ciao! Vorrei richiedere questa prenotazione. Potete confermare la disponibilità?",
   "reservationWhatsappUnavailable": "Il locale non ha configurato un contatto WhatsApp per le prenotazioni.",
   "reserveOnline": "Continua con la prenotazione online",

@@ -39,8 +39,12 @@ export class OrderCartComponent implements OnChanges {
 
   get whatsappUrl(): string | null {
     const entries = this.cart.getEntries();
+    if (entries.length === 0) {
+      return null;
+    }
+
     const lines = entries.map((entry) =>
-      `${entry.quantity}x ${this.localizedName(entry.item.name)} - ${this.formatPrice(entry.item.price * entry.quantity, entry.item.currency)}`,
+      `${entry.quantity}x ${this.localizedName(entry.item.name)} - ${this.formatPrice(entry.item.price, entry.item.currency)} ${this.translationService.translate('unitPrice')}`,
     );
     const total = entries.reduce(
       (sum, entry) => sum + entry.item.price * entry.quantity,

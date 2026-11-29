@@ -48,6 +48,7 @@
   "sendWhatsAppOrder": "Send order on WhatsApp",
   "whatsappUnavailable": "A WhatsApp contact is not configured for this venue.",
   "orderWhatsappIntro": "Hi! I would like to place this order:",
+  "unitPrice": "each",
   "reservationWhatsappIntro": "Hi! I would like to request this reservation. Could you confirm availability?",
   "reservationWhatsappUnavailable": "This venue has not configured a WhatsApp contact for reservations.",
   "reserveOnline": "Continue with online booking",
