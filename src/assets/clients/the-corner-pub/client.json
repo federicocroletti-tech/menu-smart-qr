@@ -28,6 +28,15 @@
       "fr": "Via Roma 10, Turin",
       "de": "Via Roma 10, Turin"
     },
+    "location": {
+      "address": {
+        "it": "Via Roma 10, Torino",
+        "en": "Via Roma 10, Turin",
+        "fr": "Via Roma 10, Turin",
+        "de": "Via Roma 10, Turin"
+      },
+      "mapsUrl": "https://maps.google.com/?q=Via+Roma+10+Torino"
+    },
     "mapsUrl": "https://maps.google.com/?q=Via+Roma+10+Torino",
     "social": {
       "facebook": "https://facebook.com/thecornerpub",
@@ -77,7 +86,8 @@
       "enableLanguageSelector": true,
       "enableDishCodes": true,
       "enablePrices": true,
-      "enableDescriptions": true
+      "enableDescriptions": true,
+      "enableMap": true
     }
   },
   "notes": {

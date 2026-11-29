@@ -596,11 +596,15 @@ export class ReservationPanelComponent implements OnDestroy {
   }
 
   private getSafeDocumentUrl(value: string | undefined): string | null {
-    if (!value) {
+    const trimmed = value?.trim();
+    if (!trimmed) {
       return null;
     }
+    if (trimmed.startsWith('/') && !trimmed.startsWith('//')) {
+      return trimmed;
+    }
     try {
-      const url = new URL(value);
+      const url = new URL(trimmed);
       return url.protocol === 'https:' && url.hostname &&
         !url.username && !url.password
         ? url.href

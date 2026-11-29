@@ -271,7 +271,7 @@ describe('ReservationPanelComponent', () => {
     expect(createReservationHold).not.toHaveBeenCalled();
   });
 
-  it('requires HTTPS legal documents and non-demo document versions', () => {
+  it('requires safe legal documents and non-demo document versions', () => {
     const component = createComponent();
     component.client = {
       ...client,
@@ -285,6 +285,20 @@ describe('ReservationPanelComponent', () => {
 
     expect(component.bookingTermsUrl).toBe('https://venue.example/terms');
     expect(component.privacyNoticeUrl).toBe('https://venue.example/privacy');
+    expect(component.hasLegalDocuments).toBe(true);
+
+    component.client = {
+      ...client,
+      reservations: {
+        bookingTermsUrl: '/legal/booking-terms.html',
+        privacyNoticeUrl: '/legal/privacy-notice.html',
+        bookingTermsVersion: 'terms-2026-01',
+        privacyNoticeVersion: 'privacy-2026-01',
+      },
+    };
+
+    expect(component.bookingTermsUrl).toBe('/legal/booking-terms.html');
+    expect(component.privacyNoticeUrl).toBe('/legal/privacy-notice.html');
     expect(component.hasLegalDocuments).toBe(true);
 
     component.client = {

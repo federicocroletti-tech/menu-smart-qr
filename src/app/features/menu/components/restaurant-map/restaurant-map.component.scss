@@ -1,0 +1,83 @@
+.restaurant-map {
+  display: grid;
+  gap: 0.75rem;
+  margin: 1rem 0;
+  padding: 1rem;
+  color: var(--color-text, #212121);
+  background: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 1rem;
+}
+
+.map-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.75rem;
+}
+
+h2 {
+  margin: 0;
+  font-size: 1.1rem;
+}
+
+.map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.directions-link,
+.map-toggle {
+  display: inline-flex;
+  min-height: 2.75rem;
+  align-items: center;
+  padding: 0.65rem 0.9rem;
+  color: var(--color-text, #212121);
+  background: var(--color-surface, #ffffff);
+  border: 1px solid var(--color-primary, #1d4ed8);
+  border-radius: 0.5rem;
+  font: inherit;
+  font-weight: 600;
+}
+
+.directions-link {
+  text-decoration: none;
+  text-underline-offset: 2px;
+}
+
+.map-toggle {
+  cursor: pointer;
+}
+
+.directions-link:focus-visible,
+.map-toggle:focus-visible {
+  outline: 3px solid var(--color-text, #212121);
+  outline-offset: 3px;
+}
+
+.map-status {
+  margin: 0;
+  color: var(--color-muted, #6b7280);
+}
+
+iframe {
+  display: block;
+  width: 100%;
+  min-height: 14rem;
+  aspect-ratio: 16 / 9;
+  border: 1px solid var(--color-border, #e5e7eb);
+  border-radius: 0.75rem;
+}
+
+@media (max-width: 380px) {
+  .restaurant-map {
+    padding: 0.75rem;
+  }
+
+  iframe {
+    min-height: 12rem;
+  }
+}
