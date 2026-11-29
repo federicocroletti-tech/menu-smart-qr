@@ -126,3 +126,69 @@ test("reservation dialog is named, modal, keyboard closable, and restores focus"
   await expect(openButton).toBeFocused();
   await expect(openButton).toHaveAttribute("aria-expanded", "false");
 });
+
+test("mobile WhatsApp checkout opens externally and preserves the cart on return", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  const restaurantContent = await mockRestaurantContent();
+  await page.route("**/runtime-config.js", (route) =>
+    route.fulfill({
+      contentType: "application/javascript",
+      body: 'window.menuSmartQrRuntime = Object.freeze({ apiBaseUrl: "https://api.e2e.test" });',
+    }),
+  );
+  await page.route(
+    "https://api.e2e.test/api/v1/restaurants/pizzeria-vesuvio/content",
+    (route) =>
+      route.fulfill({
+        contentType: "application/json",
+        body: JSON.stringify(restaurantContent),
+      }),
+  );
+  await page.context().route("https://wa.me/**", (route) =>
+    route.fulfill({ contentType: "text/html", body: "<title>WhatsApp</title>" }),
+  );
+
+  await page.goto("/");
+  await expect(page.locator(".contact-bar")).toHaveCSS("position", "fixed");
+  const contactLink = page.locator('.contact-bar a[aria-label="WhatsApp"]');
+  await expect(contactLink).toBeVisible();
+
+  const addButton = page.getByRole("button", { name: "Aggiungi" }).first();
+  await expect(addButton).toBeVisible();
+  await addButton.click();
+  const cartTrigger = page.getByRole("button", { name: "Ordine (1)" });
+  await expect(cartTrigger).toBeVisible();
+  await cartTrigger.click();
+
+  const dialog = page.getByRole("dialog", { name: "Ordine" });
+  const checkout = dialog.getByRole("link", {
+    name: "Invia ordine su WhatsApp",
+  });
+  await expect(checkout).toHaveAttribute("target", "_blank");
+  await expect(checkout).toHaveAttribute("rel", "noopener noreferrer");
+
+  const checkoutUrl = new URL((await checkout.getAttribute("href"))!);
+  expect(checkoutUrl.hostname).toBe("wa.me");
+  expect(checkoutUrl.pathname).toMatch(/^\/[1-9]\d{7,14}$/);
+  expect(new URL((await contactLink.getAttribute("href"))!).pathname).toBe(
+    checkoutUrl.pathname,
+  );
+
+  const [externalPage] = await Promise.all([
+    page.context().waitForEvent("page"),
+    checkout.click(),
+  ]);
+  await expect(externalPage).toHaveURL(/^https:\/\/wa\.me\//);
+  await externalPage.close();
+  await expect(dialog).toBeVisible();
+
+  await page.reload();
+  const restoredCartTrigger = page.getByRole("button", { name: "Ordine (1)" });
+  await expect(restoredCartTrigger).toBeVisible();
+  await restoredCartTrigger.click();
+  await expect(
+    page.getByRole("dialog", { name: "Ordine" }).locator(".cart-entry"),
+  ).toHaveCount(1);
+});
