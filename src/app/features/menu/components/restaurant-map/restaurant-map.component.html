@@ -1,17 +1,29 @@
 @if (isAvailable) {
-  <section class="restaurant-map" #mapViewport>
+  <section class="restaurant-map">
     <div class="map-heading">
       <h2>{{ translationService.translate('mapTitle') }}</h2>
-      @if (directionsUrl; as url) {
-        <a
-          class="directions-link"
-          [href]="url"
-          target="_blank"
-          rel="noopener noreferrer"
+      <div class="map-actions">
+        @if (directionsUrl; as url) {
+          <a
+            class="directions-link"
+            [href]="url"
+            target="_blank"
+            rel="noopener noreferrer"
+          >
+            {{ translationService.translate('takeMeThere') }}
+          </a>
+        }
+        <button
+          class="map-toggle"
+          type="button"
+          [attr.aria-expanded]="mapExpanded"
+          (click)="toggleMap()"
         >
-          {{ translationService.translate('takeMeThere') }}
-        </a>
-      }
+          {{
+            translationService.translate(mapExpanded ? 'hideMap' : 'showMap')
+          }}
+        </button>
+      </div>
     </div>
 
     @if (mapLoading) {
@@ -24,7 +36,7 @@
         {{ translationService.translate('mapError') }}
       </p>
     }
-    @if (mapRequested && !mapError && mapEmbedUrl) {
+    @if (mapExpanded && !mapError && mapEmbedUrl) {
       <iframe
         [src]="mapEmbedUrl"
         [title]="translationService.translate('mapTitle')"

@@ -22,7 +22,15 @@ h2 {
   font-size: 1.1rem;
 }
 
-.directions-link {
+.map-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.75rem;
+}
+
+.directions-link,
+.map-toggle {
   display: inline-flex;
   min-height: 2.75rem;
   align-items: center;
@@ -33,11 +41,19 @@ h2 {
   border-radius: 0.5rem;
   font: inherit;
   font-weight: 600;
+}
+
+.directions-link {
   text-decoration: none;
   text-underline-offset: 2px;
 }
 
-.directions-link:focus-visible {
+.map-toggle {
+  cursor: pointer;
+}
+
+.directions-link:focus-visible,
+.map-toggle:focus-visible {
   outline: 3px solid var(--color-text, #212121);
   outline-offset: 3px;
 }

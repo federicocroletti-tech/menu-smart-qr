@@ -1,12 +1,8 @@
 import { CommonModule } from '@angular/common';
 import {
-  AfterViewInit,
   ChangeDetectorRef,
   Component,
-  ElementRef,
   Input,
-  OnDestroy,
-  ViewChild,
   inject,
 } from '@angular/core';
 import { DomSanitizer, type SafeResourceUrl } from '@angular/platform-browser';
@@ -21,15 +17,13 @@ import { TranslationService } from '../../../../core/services/translation.servic
   templateUrl: './restaurant-map.component.html',
   styleUrl: './restaurant-map.component.scss',
 })
-export class RestaurantMapComponent implements AfterViewInit, OnDestroy {
+export class RestaurantMapComponent {
   @Input({ required: true }) client!: Client;
-  @ViewChild('mapViewport') private mapViewport?: ElementRef<HTMLElement>;
 
-  mapRequested = false;
+  mapExpanded = false;
   mapLoading = false;
   mapError = false;
 
-  private observer: IntersectionObserver | null = null;
   private cachedMapSource: string | null = null;
   private cachedSafeMapUrl: SafeResourceUrl | null = null;
   private readonly cdr = inject(ChangeDetectorRef);
@@ -76,33 +70,11 @@ export class RestaurantMapComponent implements AfterViewInit, OnDestroy {
     return this.cachedSafeMapUrl;
   }
 
-  ngAfterViewInit(): void {
-    if (!this.isAvailable || !this.mapViewport) {
-      return;
-    }
-
-    const observerConstructor =
-      this.mapViewport.nativeElement.ownerDocument.defaultView?.IntersectionObserver;
-    if (!observerConstructor) {
-      this.requestMap();
-      return;
-    }
-
-    this.observer = new observerConstructor(
-      (entries) => {
-        if (entries.some((entry) => entry.isIntersecting)) {
-          this.requestMap();
-          this.observer?.disconnect();
-          this.observer = null;
-        }
-      },
-      { rootMargin: '200px 0px' },
-    );
-    this.observer.observe(this.mapViewport.nativeElement);
-  }
-
-  ngOnDestroy(): void {
-    this.observer?.disconnect();
+  toggleMap(): void {
+    this.mapExpanded = !this.mapExpanded;
+    this.mapLoading = this.mapExpanded;
+    this.mapError = false;
+    this.cdr.markForCheck();
   }
 
   onMapLoad(): void {
@@ -187,11 +159,5 @@ export class RestaurantMapComponent implements AfterViewInit, OnDestroy {
     }
     url.searchParams.set('output', 'embed');
     return url.toString();
-  }
-
-  private requestMap(): void {
-    this.mapRequested = true;
-    this.mapLoading = true;
-    this.cdr.markForCheck();
   }
 }

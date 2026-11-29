@@ -1,4 +1,4 @@
-import { TestBed, type ComponentFixture } from '@angular/core/testing';
+import { TestBed } from '@angular/core/testing';
 
 import type { Client } from '../../../../core/models/client.model';
 import { TranslationService } from '../../../../core/services/translation.service';
@@ -29,15 +29,7 @@ function createClient(): Client {
 }
 
 describe('RestaurantMapComponent', () => {
-  let intersectionCallback: IntersectionObserverCallback | null;
-  let observedWindow: (Window & typeof globalThis) | null;
-  let previousIntersectionObserver: PropertyDescriptor | undefined;
-
   beforeEach(async () => {
-    intersectionCallback = null;
-    observedWindow = null;
-    previousIntersectionObserver = undefined;
-
     await TestBed.configureTestingModule({
       imports: [RestaurantMapComponent],
       providers: [
@@ -52,49 +44,8 @@ describe('RestaurantMapComponent', () => {
     }).compileComponents();
   });
 
-  function installIntersectionObserverMock(
-    fixture: ComponentFixture<RestaurantMapComponent>,
-  ): void {
-    const view = fixture.nativeElement.ownerDocument.defaultView as
-      | (Window & typeof globalThis)
-      | null;
-    if (!view) {
-      throw new Error('Expected the component fixture to have a window.');
-    }
-
-    observedWindow = view;
-    previousIntersectionObserver = Object.getOwnPropertyDescriptor(
-      view,
-      'IntersectionObserver',
-    );
-    Object.defineProperty(view, 'IntersectionObserver', {
-      configurable: true,
-      value: class {
-        constructor(callback: IntersectionObserverCallback) {
-          intersectionCallback = callback;
-        }
-
-        observe(): void {}
-        disconnect(): void {}
-      },
-    });
-  }
-
-  afterEach(() => {
-    if (previousIntersectionObserver && observedWindow) {
-      Object.defineProperty(
-        observedWindow,
-        'IntersectionObserver',
-        previousIntersectionObserver,
-      );
-    } else if (observedWindow) {
-      Reflect.deleteProperty(observedWindow, 'IntersectionObserver');
-    }
-  });
-
-  it('only embeds the map after the viewport approaches and exposes directions', () => {
+  it('does not request the map until the user opens it and exposes directions', () => {
     const fixture = TestBed.createComponent(RestaurantMapComponent);
-    installIntersectionObserverMock(fixture);
     fixture.componentRef.setInput('client', createClient());
     fixture.detectChanges();
 
@@ -108,15 +59,10 @@ describe('RestaurantMapComponent', () => {
     expect(directionsLink.getAttribute('target')).toBe('_blank');
     expect(directionsLink.getAttribute('rel')).toContain('noopener');
 
-    const section = fixture.nativeElement.querySelector('.restaurant-map');
-    expect(intersectionCallback).not.toBeNull();
-    intersectionCallback?.(
-      [{ isIntersecting: true, target: section } as IntersectionObserverEntry],
-      {} as IntersectionObserver,
-    );
-    expect(fixture.componentInstance.mapRequested).toBe(true);
-    expect(fixture.componentInstance.mapError).toBe(false);
-    expect(fixture.componentInstance.mapEmbedUrl).not.toBeNull();
+    const toggle: HTMLButtonElement =
+      fixture.nativeElement.querySelector('.map-toggle');
+    expect(toggle.getAttribute('aria-expanded')).toBe('false');
+    toggle.click();
     fixture.detectChanges();
 
     const frame: HTMLIFrameElement = fixture.nativeElement.querySelector('iframe');
@@ -127,22 +73,15 @@ describe('RestaurantMapComponent', () => {
     expect(fixture.nativeElement.querySelector('[role="status"]').textContent).toContain(
       'mapLoading',
     );
+    expect(toggle.getAttribute('aria-expanded')).toBe('true');
   });
 
   it('announces an embed error and keeps the Google Maps directions available', () => {
     const fixture = TestBed.createComponent(RestaurantMapComponent);
-    installIntersectionObserverMock(fixture);
     fixture.componentRef.setInput('client', createClient());
     fixture.detectChanges();
 
-    const section = fixture.nativeElement.querySelector('.restaurant-map');
-    expect(intersectionCallback).not.toBeNull();
-    intersectionCallback?.(
-      [{ isIntersecting: true, target: section } as IntersectionObserverEntry],
-      {} as IntersectionObserver,
-    );
-    expect(fixture.componentInstance.mapRequested).toBe(true);
-    expect(fixture.componentInstance.mapEmbedUrl).not.toBeNull();
+    fixture.nativeElement.querySelector('.map-toggle').click();
     fixture.detectChanges();
     fixture.nativeElement.querySelector('iframe').dispatchEvent(new Event('error'));
     fixture.detectChanges();
@@ -156,7 +95,6 @@ describe('RestaurantMapComponent', () => {
 
   it('hides the map when the flag, location, or valid maps URL is missing', () => {
     const fixture = TestBed.createComponent(RestaurantMapComponent);
-    installIntersectionObserverMock(fixture);
     const baseClient = createClient();
     fixture.componentRef.setInput('client', baseClient);
     fixture.detectChanges();

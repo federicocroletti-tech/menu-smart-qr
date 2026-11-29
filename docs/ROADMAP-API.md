@@ -33,7 +33,7 @@ Stati: [ ] da fare · [~] in corso · [x] fatto
 ### Decisioni di design
 - Config per cliente in `client.json`: `contacts.location { address, lat, lng, placeId, mapsUrl, openingHours }`,
   `whatsapp { phone (E.164), enableReservation, defaultMessage }`, flag `settings.featureFlags.enableMap`.
-- Mappa: embed lazy via IntersectionObserver e senza chiave API; il link "Portami lì" apre le indicazioni Google Maps.
+- Mappa: embed creato solo su richiesta dell'utente e senza chiave API; il link "Portami lì" apre le indicazioni Google Maps.
 - WhatsApp fase 1: `https://wa.me/<numero>?text=<messaggio url-encoded>`. Nessun dato salvato lato server (GDPR).
 - Tutti i testi nei file i18n it/en/fr/de.
 
@@ -54,8 +54,8 @@ Stati: [ ] da fare · [~] in corso · [x] fatto
 - [ ] local-pack: pacchetto replicabile per attività locali
 
 ## Prompt pronti
-### P1 - Mappa in Menu Smart QR
-> Nel progetto Menu Smart QR aggiungi la mappa del locale. Estendi `client.model.ts` e `client.json` con `location` (address, lat, lng, placeId, mapsUrl, openingHours) e il flag `enableMap`. Crea `RestaurantMapComponent` standalone con embed Google Maps caricato in lazy (IntersectionObserver), pulsante "Portami lì" con link alle indicazioni, orari di apertura, stati loading/error e fallback senza mappa. Integralo in `RestaurantHeaderComponent`/`MenuPageComponent` solo se `enableMap` è true. Aggiungi le traduzioni it/en/fr/de. Non rompere i clienti senza `location`. Aggiungi test e lancia build e lint.
+### P1 - Mappa in Menu Smart QR (completato in CR-02)
+> Implementato `RestaurantMapComponent` standalone con embed su richiesta, indicazioni Google Maps, orari e indirizzo, flag `enableMap`, fallback e traduzioni it/en/fr/de. Nessuna chiave Maps esposta.
 
 ### P2 - Prenotazione WhatsApp in Menu Smart QR
 > Aggiungi la prenotazione via WhatsApp. Estendi il modello cliente con `whatsapp { phone, enableReservation, defaultMessage }`. Crea `WhatsappService` che genera il link `https://wa.me/<numero>?text=...` (numero E.164 validato, testo URL-encoded). Crea `ReservationCtaComponent` con un form (nome, persone, data, ora, note) validato, che compone il messaggio localizzato e apre WhatsApp. Mostralo solo se `enableReservation` è true. Traduzioni it/en/fr/de. Test unitari su generazione URL e validazione.
@@ -80,5 +80,5 @@ Stati: [ ] da fare · [~] in corso · [x] fatto
 - 2026-11-11: analizzato il codice di menu-smart-qr (Angular 22, ContactBar con wa.me e mapsUrl già presenti; nessuna modifica al codice ancora). Creati i repo ristoratore-telegram-bot e local-pack con README. Monitor Reddit spostato come estensione di it-lead-radar.
 - 2026-11-11 (chiusura giornata): nessun codice applicativo modificato. Repo nuovi pubblicati su main, roadmap versionata in questo file (copia di lavoro anche nella cartella di sessione Copilot). Nessun branch o PR aperto.
 - 2026-11-29: CR-02 implementato; component standalone con embed differito, fallback e indicazioni senza chiave Maps.
-- Per ripartire: `cd C:\Progetti\menu-smart-qr; npm install; npm test`, poi usare i prompt P1 e P2 (mappa e WhatsApp). Task `msq-map` in corso, `msq-whatsapp` da fare.
-- Prossimo passo: implementare mappa (embed senza chiave + directions) e form prenotazione WhatsApp in menu-smart-qr (util con spec, componenti RestaurantMap e ReservationForm, flag showMap/enableReservations, i18n it/en/fr/de). node_modules non ancora installato (serve npm install).
+- Per ripartire: `cd C:\Progetti\menu-smart-qr; npm test`. Task `msq-map` completato; `msq-whatsapp` da fare.
+- Prossimo passo: implementare prenotazione WhatsApp in menu-smart-qr (util con spec, componenti e flag dedicati, i18n it/en/fr/de).

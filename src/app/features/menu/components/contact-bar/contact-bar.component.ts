@@ -29,4 +29,32 @@ export class ContactBarComponent {
       ? `tel:${this.client.contacts.phone.replace(/\s+/g, '')}`
       : null;
   }
+
+  get mapUrl(): string | null {
+    if (this.client.settings.featureFlags.enableMap !== true) {
+      return null;
+    }
+
+    const value = this.client.contacts.location?.mapsUrl;
+    if (!value) {
+      return null;
+    }
+
+    try {
+      const url = new URL(value);
+      const isGoogleMaps =
+        url.protocol === 'https:' &&
+        url.port === '' &&
+        !url.username &&
+        !url.password &&
+        (url.hostname === 'maps.google.com' ||
+          url.hostname === 'google.com' ||
+          url.hostname === 'www.google.com') &&
+        (url.hostname === 'maps.google.com' || url.pathname.startsWith('/maps'));
+
+      return isGoogleMaps ? url.toString() : null;
+    } catch {
+      return null;
+    }
+  }
 }

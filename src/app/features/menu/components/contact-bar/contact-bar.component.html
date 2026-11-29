@@ -14,9 +14,9 @@
       {{ translationService.translate('whatsapp') }}
     </a>
   }
-  @if (client.contacts.mapsUrl) {
+  @if (mapUrl; as url) {
     <a
-      [href]="client.contacts.mapsUrl"
+      [href]="url"
       target="_blank"
       rel="noopener noreferrer"
       [attr.aria-label]="translationService.translate('map')"
