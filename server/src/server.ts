@@ -12,6 +12,11 @@ if (!Number.isInteger(port) || port < 1 || port > 65_535) {
   throw new Error("PORT must be a valid TCP port");
 }
 
+const environment = process.env["ENVIRONMENT"] ?? "local";
+if (!["local", "staging", "production"].includes(environment)) {
+  throw new Error("ENVIRONMENT must be one of: local, staging, production");
+}
+
 if (!process.env["IDEMPOTENCY_SECRET"] || process.env["IDEMPOTENCY_SECRET"].length < 32) {
   throw new Error("IDEMPOTENCY_SECRET must contain at least 32 characters");
 }

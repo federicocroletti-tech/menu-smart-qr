@@ -8,6 +8,8 @@ services:
     startCommand: npm run server:deploy
     healthCheckPath: /health/ready
     envVars:
+      - key: ENVIRONMENT
+        value: production
       - key: DATABASE_URL
         value: "postgresql://postgres.vfsxocefazuwoszibjxq@aws-1-eu-west-1.pooler.supabase.com:5432/postgres"
       - key: DATABASE_PASSWORD
@@ -36,6 +38,8 @@ services:
     buildCommand: npm ci && npm run build && npm run configure:runtime
     staticPublishPath: ./dist/menu-smart-qr/browser
     envVars:
+      - key: ENVIRONMENT
+        value: production
       - key: API_BASE_URL
         value: https://menu-smart-qr-api.onrender.com
       - key: SUPABASE_URL
