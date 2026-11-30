@@ -5,6 +5,7 @@ import { createPool } from "./database";
 import { isReservationAvailabilityPreviewEnabled } from "./reservation-availability-preview";
 import { expireExpiredHolds } from "./reservation-service";
 import { createTenantStore } from "./tenant-database";
+import { processPendingNotifications } from "./notification-worker";
 
 const port = Number(process.env["PORT"] ?? "3000");
 if (!Number.isInteger(port) || port < 1 || port > 65_535) {
@@ -49,8 +50,25 @@ void expireExpiredHolds(pool).catch(() => {
   console.error("Initial expired reservation hold cleanup failed");
 });
 
+const notificationTimer = setInterval(() => {
+  void processPendingNotifications(pool, {
+    webhookUrl: process.env["NOTIFICATION_WEBHOOK_URL"],
+    webhookSecret: process.env["NOTIFICATION_WEBHOOK_SECRET"],
+  }).catch(() => {
+    console.error("Notification outbox processing failed");
+  });
+}, 30_000);
+notificationTimer.unref();
+void processPendingNotifications(pool, {
+  webhookUrl: process.env["NOTIFICATION_WEBHOOK_URL"],
+  webhookSecret: process.env["NOTIFICATION_WEBHOOK_SECRET"],
+}).catch(() => {
+  console.error("Initial notification outbox processing failed");
+});
+
 function shutdown(): void {
   clearInterval(cleanupTimer);
+  clearInterval(notificationTimer);
   server.close(() => {
     void pool.end().finally(() => {
       process.exitCode = 0;

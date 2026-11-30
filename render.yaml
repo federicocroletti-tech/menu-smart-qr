@@ -24,6 +24,10 @@ services:
         value: "false"
       - key: IDEMPOTENCY_SECRET
         generateValue: true
+      - key: NOTIFICATION_WEBHOOK_URL
+        sync: false
+      - key: NOTIFICATION_WEBHOOK_SECRET
+        sync: false
       - key: ALLOWED_ORIGINS
         value: https://menu-smart-qr.onrender.com
   - type: web
