@@ -4,6 +4,7 @@ import { ChangeDetectorRef, Component, OnInit } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { firstValueFrom } from 'rxjs';
 import type { Session } from '@supabase/supabase-js';
+import QRCode from 'qrcode';
 
 import {
   AdminApiService,
@@ -59,6 +60,8 @@ export class AdminPortalComponent implements OnInit {
     closesAt: '17:00',
     reason: '',
   };
+  tenantQrUrl = '';
+  tenantQrDataUrl = '';
   isLoading = false;
   isSigningIn = false;
   isSaving = false;
@@ -124,6 +127,7 @@ export class AdminPortalComponent implements OnInit {
   async selectRestaurant(): Promise<void> {
     this.offset = 0;
     this.manualReservation.tableIds = [];
+    await this.generateTenantQr();
     await this.loadReservations();
   }
 
@@ -370,6 +374,28 @@ export class AdminPortalComponent implements OnInit {
     }
   }
 
+  private async generateTenantQr(): Promise<void> {
+    if (!this.selectedRestaurantId) {
+      this.tenantQrUrl = '';
+      this.tenantQrDataUrl = '';
+      return;
+    }
+    const origin =
+      window.location.protocol === 'http:' ||
+      window.location.protocol === 'https:' ||
+      window.location.protocol === 'capacitor:'
+        ? window.location.protocol === 'capacitor:' ? '' : window.location.origin
+        : '';
+    this.tenantQrUrl = origin
+      ? `${origin}/r/${encodeURIComponent(this.selectedRestaurantId)}`
+      : `/r/${encodeURIComponent(this.selectedRestaurantId)}`;
+    this.tenantQrDataUrl = await QRCode.toDataURL(this.tenantQrUrl, {
+      width: 256,
+      margin: 2,
+      errorCorrectionLevel: 'M',
+    });
+  }
+
   private async loadRestaurants(): Promise<void> {
     if (!this.session) {
       return;
@@ -388,6 +414,7 @@ export class AdminPortalComponent implements OnInit {
       this.restaurants = response.restaurants;
       this.selectedRestaurantId = this.restaurants[0]?.restaurantId ?? '';
       if (this.selectedRestaurantId) {
+        await this.generateTenantQr();
         await this.loadReservations();
       } else {
         this.reservations = [];

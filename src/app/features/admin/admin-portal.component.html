@@ -99,6 +99,19 @@
           </label>
         </div>
 
+        @if (tenantQrUrl && tenantQrDataUrl) {
+          <section class="tenant-qr" aria-labelledby="tenant-qr-title">
+            <h2 id="tenant-qr-title">QR pubblico del ristorante</h2>
+            <img [src]="tenantQrDataUrl" [alt]="'QR code per ' + selectedRestaurantId" />
+            <a [href]="tenantQrDataUrl" [download]="selectedRestaurantId + '-qr.png'">
+              Scarica QR
+            </a>
+            <a [href]="tenantQrUrl" target="_blank" rel="noopener noreferrer">
+              {{ tenantQrUrl }}
+            </a>
+          </section>
+        }
+
         <section class="reservations" aria-labelledby="reservations-title">
           <h2 id="reservations-title">Prenotazioni</h2>
           @if (isLoading) {

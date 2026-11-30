@@ -93,6 +93,36 @@ button.secondary-button {
   color: #4b5563;
 }
 
+.tenant-qr {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.5rem 1rem;
+  align-items: center;
+  margin-top: 1.5rem;
+  padding: 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.75rem;
+}
+
+.tenant-qr h2 {
+  grid-column: 1 / -1;
+  margin-bottom: 0.25rem;
+}
+
+.tenant-qr img {
+  width: 256px;
+  max-width: 100%;
+  height: auto;
+  border: 1px solid #e5e7eb;
+  border-radius: 0.5rem;
+  background: #fff;
+}
+
+.tenant-qr a {
+  width: fit-content;
+  overflow-wrap: anywhere;
+}
+
 .reservations {
   margin-top: 2rem;
 }
