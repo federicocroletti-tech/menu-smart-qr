@@ -12,6 +12,8 @@ import {
   type AdminReservation,
   type AdminRestaurantTable,
   type RestaurantMembership,
+  type EditableTenantContent,
+  type TenantMembershipRecord,
 } from '../../core/services/admin-api.service';
 import type { ReservationStatus } from '../../core/services/reservation-api.service';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
@@ -43,6 +45,14 @@ export class AdminPortalComponent implements OnInit {
   reservations: AdminReservation[] = [];
   tables: AdminRestaurantTable[] = [];
   exceptions: AdminAvailabilityException[] = [];
+  editableContent: EditableTenantContent | null = null;
+  editableContentJson = '';
+  memberships: TenantMembershipRecord[] = [];
+  membershipEdit = {
+    userId: '',
+    role: 'staff' as 'owner' | 'admin' | 'staff',
+    reason: '',
+  };
   reservationEdits: Record<string, ReservationEdit> = {};
   manualReservation = {
     name: '',
@@ -128,6 +138,7 @@ export class AdminPortalComponent implements OnInit {
     this.offset = 0;
     this.manualReservation.tableIds = [];
     await this.generateTenantQr();
+    await this.loadTenantEditor();
     await this.loadReservations();
   }
 
@@ -342,6 +353,104 @@ export class AdminPortalComponent implements OnInit {
     }
   }
 
+  async saveTenantContent(): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId || this.isSaving) {
+      return;
+    }
+    let parsed: Omit<EditableTenantContent, 'revision' | 'status'>;
+    try {
+      parsed = JSON.parse(this.editableContentJson) as Omit<EditableTenantContent, 'revision' | 'status'>;
+    } catch {
+      this.errorMessage = 'Il contenuto non è JSON valido.';
+      return;
+    }
+    this.isSaving = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    try {
+      const result = await firstValueFrom(this.adminApi.saveEditableContent(
+        this.selectedRestaurantId,
+        parsed,
+        this.session.access_token,
+      ));
+      this.successMessage = `Bozza contenuto salvata (revisione ${result.revision}).`;
+      await this.loadTenantEditor();
+    } catch (error: unknown) {
+      this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile salvare il contenuto.');
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  async publishTenantContent(): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId || !this.editableContent || this.isSaving) {
+      return;
+    }
+    this.isSaving = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    try {
+      await firstValueFrom(this.adminApi.publishEditableContent(
+        this.selectedRestaurantId,
+        this.editableContent.revision,
+        this.session.access_token,
+      ));
+      this.successMessage = 'Contenuto pubblicato.';
+      await this.loadTenantEditor();
+    } catch (error: unknown) {
+      this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile pubblicare il contenuto.');
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  async saveMembership(): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId || this.isSaving) {
+      return;
+    }
+    this.isSaving = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    try {
+      await firstValueFrom(this.adminApi.upsertMembership(
+        this.selectedRestaurantId,
+        { ...this.membershipEdit },
+        this.session.access_token,
+      ));
+      this.successMessage = 'Membership aggiornata.';
+      this.membershipEdit.userId = '';
+      this.membershipEdit.reason = '';
+      await this.loadTenantEditor();
+    } catch (error: unknown) {
+      this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile aggiornare la membership.');
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
+  async removeMembership(userId: string): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId || this.isSaving) {
+      return;
+    }
+    this.isSaving = true;
+    this.errorMessage = '';
+    this.successMessage = '';
+    try {
+      await firstValueFrom(this.adminApi.removeMembership(
+        this.selectedRestaurantId,
+        userId,
+        'Membership rimossa dal backoffice',
+        this.session.access_token,
+      ));
+      this.successMessage = 'Membership rimossa.';
+      await this.loadTenantEditor();
+    } catch (error: unknown) {
+      this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile rimuovere la membership.');
+    } finally {
+      this.isSaving = false;
+    }
+  }
+
   reservationStatus(status: AdminReservation['status']): string {
     const labels: Record<AdminReservation['status'], string> = {
       draft: 'Bozza',
@@ -396,6 +505,40 @@ export class AdminPortalComponent implements OnInit {
     });
   }
 
+  private async loadTenantEditor(): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId) {
+      this.editableContent = null;
+      this.editableContentJson = '';
+      this.memberships = [];
+      return;
+    }
+    if (!this.canManageSelectedRestaurant) {
+      return;
+    }
+    try {
+      const [content, memberships] = await Promise.all([
+        firstValueFrom(this.adminApi.getEditableContent(
+          this.selectedRestaurantId,
+          this.session.access_token,
+        )),
+        firstValueFrom(this.adminApi.getMemberships(
+          this.selectedRestaurantId,
+          this.session.access_token,
+        )),
+      ]);
+      this.editableContent = content;
+      this.editableContentJson = JSON.stringify({
+        clientData: content.clientData,
+        allergens: content.allergens,
+        menuIndex: content.menuIndex,
+        menuCategories: content.menuCategories,
+      }, null, 2);
+      this.memberships = memberships.memberships;
+    } catch (error: unknown) {
+      console.error('Failed to load tenant editor:', error);
+    }
+  }
+
   private async loadRestaurants(): Promise<void> {
     if (!this.session) {
       return;
@@ -415,6 +558,7 @@ export class AdminPortalComponent implements OnInit {
       this.selectedRestaurantId = this.restaurants[0]?.restaurantId ?? '';
       if (this.selectedRestaurantId) {
         await this.generateTenantQr();
+        await this.loadTenantEditor();
         await this.loadReservations();
       } else {
         this.reservations = [];

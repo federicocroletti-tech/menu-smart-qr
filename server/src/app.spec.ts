@@ -109,6 +109,37 @@ describe("reservation API request handling", () => {
     async canManageRestaurant(userId, restaurantId) {
       return userId === testUserId && restaurantId === "restaurant-one";
     },
+    async getEditableContent(userId, restaurantId) {
+      if (userId !== testUserId || restaurantId !== "restaurant-one") {
+        return null;
+      }
+      return {
+        revision: 1,
+        status: "published",
+        clientData: { id: restaurantId, name: "Restaurant One" },
+        allergens: [],
+        menuIndex: { categories: [] },
+        menuCategories: {},
+      };
+    },
+    async saveEditableContent() {
+      return { revision: 2 };
+    },
+    async publishEditableContent() {
+      return { revision: 2 };
+    },
+    async listMemberships(userId, restaurantId) {
+      if (userId !== testUserId || restaurantId !== "restaurant-one") {
+        return null;
+      }
+      return [{ userId: testUserId, role: "owner" as const }];
+    },
+    async upsertMembership() {
+      return true;
+    },
+    async removeMembership() {
+      return true;
+    },
     async getAvailabilityRules() {
       return {
         holdMinutes: 7,
@@ -500,6 +531,104 @@ describe("reservation API request handling", () => {
       ],
     });
     expect(queriedUserId).toBe(testUserId);
+  });
+
+  it("requires the provisioning secret and validates tenant provisioning data", async () => {
+    const denied = await fetch(`${baseUrl}/api/v1/platform/restaurants`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        restaurantId: "restaurant-three",
+        name: "Restaurant Three",
+        timeZone: "Europe/Rome",
+        ownerUserId: testUserId,
+      }),
+    });
+    expect(denied.status).toBe(401);
+
+    process.env["PLATFORM_PROVISIONING_KEY"] =
+      "test-provisioning-secret-with-at-least-32-characters";
+    const invalid = await fetch(`${baseUrl}/api/v1/platform/restaurants`, {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "X-Provisioning-Key":
+          "test-provisioning-secret-with-at-least-32-characters",
+      },
+      body: JSON.stringify({
+        restaurantId: "INVALID_SLUG",
+        name: "",
+        timeZone: "",
+        ownerUserId: "not-a-uuid",
+      }),
+    });
+    expect(invalid.status).toBe(400);
+    delete process.env["PLATFORM_PROVISIONING_KEY"];
+  });
+
+  it("loads and saves editable tenant content only for managers", async () => {
+    const denied = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-two/content`,
+      { headers: { Authorization: "Bearer other-valid-token" } },
+    );
+    expect(denied.status).toBe(404);
+
+    const response = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-one/content`,
+      { headers: { Authorization: "Bearer valid-token" } },
+    );
+    expect(response.status).toBe(200);
+    await expect(response.json()).resolves.toMatchObject({
+      revision: 1,
+      status: "published",
+    });
+
+    const saved = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-one/content`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer valid-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          clientData: { id: "restaurant-one", name: "Restaurant One" },
+          allergens: [],
+          menuIndex: { categories: [] },
+          menuCategories: {},
+        }),
+      },
+    );
+    expect(saved.status).toBe(201);
+    await expect(saved.json()).resolves.toEqual({ revision: 2 });
+  });
+
+  it("lists and updates tenant memberships only for managers", async () => {
+    const memberships = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-one/memberships`,
+      { headers: { Authorization: "Bearer valid-token" } },
+    );
+    expect(memberships.status).toBe(200);
+    await expect(memberships.json()).resolves.toEqual({
+      memberships: [{ userId: testUserId, role: "owner" }],
+    });
+
+    const updated = await fetch(
+      `${baseUrl}/api/v1/admin/restaurants/restaurant-one/memberships`,
+      {
+        method: "PUT",
+        headers: {
+          Authorization: "Bearer valid-token",
+          "Content-Type": "application/json",
+        },
+        body: JSON.stringify({
+          userId: otherUserId,
+          role: "staff",
+          reason: "Add temporary operator",
+        }),
+      },
+    );
+    expect(updated.status).toBe(200);
   });
 
   it("rejects an invalid or expired access token", async () => {

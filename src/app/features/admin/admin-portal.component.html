@@ -112,6 +112,70 @@
           </section>
         }
 
+        @if (canManageSelectedRestaurant) {
+          <section class="tenant-editor" aria-labelledby="tenant-editor-title">
+            <h2 id="tenant-editor-title">Contenuti del ristorante</h2>
+            @if (editableContent) {
+              <p>Revisione {{ editableContent.revision }} · Stato {{ editableContent.status }}</p>
+            }
+            <label>
+              JSON pubblicabile
+              <textarea
+                [(ngModel)]="editableContentJson"
+                name="editableContent"
+                rows="18"
+                spellcheck="false"
+              ></textarea>
+            </label>
+            <div class="editor-actions">
+              <button type="button" [disabled]="isSaving" (click)="saveTenantContent()">
+                Salva bozza
+              </button>
+              <button type="button" [disabled]="isSaving || !editableContent" (click)="publishTenantContent()">
+                Pubblica revisione
+              </button>
+            </div>
+          </section>
+
+          <section class="membership-editor" aria-labelledby="membership-editor-title">
+            <h2 id="membership-editor-title">Operatori del ristorante</h2>
+            @if (memberships.length > 0) {
+              <ul>
+                @for (membership of memberships; track membership.userId) {
+                  <li>
+                    <code>{{ membership.userId }}</code>
+                    <span>{{ membership.role }}</span>
+                    <button type="button" class="secondary-button" [disabled]="isSaving" (click)="removeMembership(membership.userId)">
+                      Rimuovi
+                    </button>
+                  </li>
+                }
+              </ul>
+            }
+            <div class="membership-form">
+              <label>
+                UUID utente Supabase
+                <input [(ngModel)]="membershipEdit.userId" name="membershipUserId" type="text" />
+              </label>
+              <label>
+                Ruolo
+                <select [(ngModel)]="membershipEdit.role" name="membershipRole">
+                  <option value="owner">Owner</option>
+                  <option value="admin">Admin</option>
+                  <option value="staff">Staff</option>
+                </select>
+              </label>
+              <label>
+                Motivo
+                <input [(ngModel)]="membershipEdit.reason" name="membershipReason" type="text" maxlength="300" />
+              </label>
+              <button type="button" [disabled]="isSaving || !membershipEdit.userId.trim() || !membershipEdit.reason.trim()" (click)="saveMembership()">
+                Aggiorna operatore
+              </button>
+            </div>
+          </section>
+        }
+
         <section class="reservations" aria-labelledby="reservations-title">
           <h2 id="reservations-title">Prenotazioni</h2>
           @if (isLoading) {

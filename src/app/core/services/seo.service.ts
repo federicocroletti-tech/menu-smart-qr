@@ -22,6 +22,10 @@ export class SeoService {
     const seo = client.seo;
     const title = this.getLocalizedValue(seo.title, language);
     const description = this.getLocalizedValue(seo.description, language);
+    const tenantCanonicalUrl = typeof window !== 'undefined' &&
+      window.location.protocol !== 'capacitor:'
+      ? `${window.location.origin}/r/${encodeURIComponent(client.id)}`
+      : seo.canonicalUrl;
 
     this.title.setTitle(title);
     this.meta.updateTag({ name: 'description', content: description });
@@ -30,8 +34,8 @@ export class SeoService {
     this.meta.updateTag({ property: 'og:locale', content: this.getLocale(language) });
     this.meta.updateTag({ property: 'og:title', content: title });
     this.meta.updateTag({ property: 'og:description', content: description });
-    if (seo.canonicalUrl) {
-      this.meta.updateTag({ property: 'og:url', content: seo.canonicalUrl });
+    if (tenantCanonicalUrl) {
+      this.meta.updateTag({ property: 'og:url', content: tenantCanonicalUrl });
     } else {
       this.meta.removeTag(`property='og:url'`);
     }
@@ -43,7 +47,7 @@ export class SeoService {
       this.meta.removeTag(`property='og:image'`);
     }
 
-    this.updateCanonicalUrl(seo);
+    this.updateCanonicalUrl({ ...seo, canonicalUrl: tenantCanonicalUrl });
     this.updateStructuredData(client, language);
   }
 

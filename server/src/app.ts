@@ -5,6 +5,7 @@ import express, {
   type RequestHandler,
   type Response,
 } from "express";
+import { createHash, timingSafeEqual } from "node:crypto";
 import { rateLimit } from "express-rate-limit";
 import helmet from "helmet";
 import type { Pool } from "pg";
@@ -30,6 +31,7 @@ import {
 } from "./reservation-service";
 import { reservationStatuses } from "./domain/reservations";
 import { TenantStoreError } from "./tenant-database";
+import { provisionRestaurant } from "./tenant-database";
 
 declare global {
   namespace Express {
@@ -257,6 +259,34 @@ const notificationQuerySchema = z.object({
   limit: z.coerce.number().int().min(1).max(100).default(50),
 }).strict();
 
+const provisionRestaurantSchema = z.object({
+  restaurantId: z.string().trim().min(1).max(128).regex(/^[a-z0-9][a-z0-9-]*$/),
+  name: z.string().trim().min(1).max(200),
+  timeZone: z.string().trim().min(1).max(100),
+  ownerUserId: uuidSchema,
+}).strict();
+
+const editableContentSchema = z.object({
+  clientData: z.record(z.string(), z.unknown()),
+  allergens: z.array(z.unknown()).max(10_000),
+  menuIndex: z.record(z.string(), z.unknown()),
+  menuCategories: z.record(z.string(), z.unknown()),
+}).strict();
+
+const publishContentSchema = z.object({
+  revision: z.number().int().min(1),
+}).strict();
+
+const membershipSchema = z.object({
+  userId: uuidSchema,
+  role: z.enum(["owner", "admin", "staff"]),
+  reason: z.string().trim().min(1).max(300),
+}).strict();
+
+const removeMembershipSchema = z.object({
+  reason: z.string().trim().min(1).max(300),
+}).strict();
+
 function asyncHandler(
   handler: (request: Request, response: Response) => Promise<void>,
 ): RequestHandler {
@@ -400,6 +430,193 @@ export function createApp(
       standardHeaders: "draft-8",
       legacyHeaders: false,
       message: { error: "Too many requests" },
+    }),
+  );
+
+  app.post(
+    "/api/v1/platform/restaurants",
+    asyncHandler(async (request, response) => {
+      const configuredKey = process.env["PLATFORM_PROVISIONING_KEY"];
+      const suppliedKey = request.get("X-Provisioning-Key")?.trim();
+      const suppliedHash = suppliedKey
+        ? createHash("sha256").update(suppliedKey).digest()
+        : null;
+      const configuredHash = configuredKey
+        ? createHash("sha256").update(configuredKey).digest()
+        : null;
+      if (!configuredKey || configuredKey.length < 32 ||
+          !suppliedKey ||
+          !suppliedHash ||
+          !configuredHash ||
+          !timingSafeEqual(suppliedHash, configuredHash)) {
+        response.status(401).json({ error: "Provisioning credentials required" });
+        return;
+      }
+      const parsed = provisionRestaurantSchema.safeParse(request.body);
+      if (!parsed.success) {
+        response.status(400).json({ error: "Invalid provisioning request" });
+        return;
+      }
+      const result = await provisionRestaurant(pool, parsed.data);
+      response.status(201).json(result);
+    }),
+  );
+
+  app.get(
+    "/api/v1/admin/restaurants/:restaurantId/content",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      if (!user || !restaurantId.success) {
+        response.status(!user ? 401 : 400).json({ error: !user ? "Authentication required" : "Invalid restaurant identifier" });
+        return;
+      }
+      const content = await tenantStore.getEditableContent?.(user.id, restaurantId.data);
+      if (!content) {
+        response.status(404).json({ error: "Restaurant not found" });
+        return;
+      }
+      response.status(200).json(content);
+    }),
+  );
+
+  app.put(
+    "/api/v1/admin/restaurants/:restaurantId/content",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      const parsed = editableContentSchema.safeParse(request.body);
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success || !parsed.success) {
+        response.status(400).json({ error: "Invalid tenant content" });
+        return;
+      }
+      const result = await tenantStore.saveEditableContent?.(
+        user.id,
+        restaurantId.data,
+        parsed.data,
+      );
+      if (!result) {
+        response.status(404).json({ error: "Restaurant not found" });
+        return;
+      }
+      response.status(201).json(result);
+    }),
+  );
+
+  app.post(
+    "/api/v1/admin/restaurants/:restaurantId/content/publish",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      const parsed = publishContentSchema.safeParse(request.body);
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success || !parsed.success) {
+        response.status(400).json({ error: "Invalid publication request" });
+        return;
+      }
+      const result = await tenantStore.publishEditableContent?.(
+        user.id,
+        restaurantId.data,
+        parsed.data.revision,
+      );
+      if (!result) {
+        response.status(404).json({ error: "Draft not found" });
+        return;
+      }
+      response.status(200).json(result);
+    }),
+  );
+
+  app.get(
+    "/api/v1/admin/restaurants/:restaurantId/memberships",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success) {
+        response.status(400).json({ error: "Invalid restaurant identifier" });
+        return;
+      }
+      const memberships = await tenantStore.listMemberships?.(user.id, restaurantId.data);
+      if (!memberships) {
+        response.status(404).json({ error: "Restaurant not found" });
+        return;
+      }
+      response.status(200).json({ memberships });
+    }),
+  );
+
+  app.put(
+    "/api/v1/admin/restaurants/:restaurantId/memberships",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      const parsed = membershipSchema.safeParse(request.body);
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success || !parsed.success) {
+        response.status(400).json({ error: "Invalid membership request" });
+        return;
+      }
+      const updated = await tenantStore.upsertMembership?.(
+        user.id,
+        restaurantId.data,
+        parsed.data.userId,
+        parsed.data.role,
+        parsed.data.reason,
+      );
+      if (!updated) {
+        response.status(404).json({ error: "Restaurant not found" });
+        return;
+      }
+      response.status(200).json({ status: "updated" });
+    }),
+  );
+
+  app.delete(
+    "/api/v1/admin/restaurants/:restaurantId/memberships/:userId",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      const targetUserId = uuidSchema.safeParse(getPathParameter(request, "userId"));
+      const parsed = removeMembershipSchema.safeParse(request.body);
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success || !targetUserId.success || !parsed.success) {
+        response.status(400).json({ error: "Invalid membership removal" });
+        return;
+      }
+      const removed = await tenantStore.removeMembership?.(
+        user.id,
+        restaurantId.data,
+        targetUserId.data,
+        parsed.data.reason,
+      );
+      if (!removed) {
+        response.status(404).json({ error: "Membership not found" });
+        return;
+      }
+      response.status(204).end();
     }),
   );
 

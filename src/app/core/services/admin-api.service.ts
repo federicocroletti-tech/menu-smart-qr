@@ -42,6 +42,20 @@ export interface AdminAvailabilityException {
   reason: string;
 }
 
+export interface EditableTenantContent {
+  revision: number;
+  status: 'draft' | 'published' | 'archived';
+  clientData: Record<string, unknown>;
+  allergens: unknown[];
+  menuIndex: Record<string, unknown>;
+  menuCategories: Record<string, unknown>;
+}
+
+export interface TenantMembershipRecord {
+  userId: string;
+  role: 'owner' | 'admin' | 'staff';
+}
+
 export interface AdminReservationPage {
   restaurantId: string;
   date: string;
@@ -180,6 +194,77 @@ export class AdminApiService {
     return this.http.delete<void>(
       `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/availability-exceptions/${encodeURIComponent(exceptionId)}`,
       { headers: this.authorization(accessToken) },
+    );
+  }
+
+  getEditableContent(
+    restaurantId: string,
+    accessToken: string,
+  ): Observable<EditableTenantContent> {
+    return this.http.get<EditableTenantContent>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/content`,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  saveEditableContent(
+    restaurantId: string,
+    content: Omit<EditableTenantContent, 'revision' | 'status'>,
+    accessToken: string,
+  ): Observable<{ revision: number }> {
+    return this.http.put<{ revision: number }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/content`,
+      content,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  publishEditableContent(
+    restaurantId: string,
+    revision: number,
+    accessToken: string,
+  ): Observable<{ revision: number }> {
+    return this.http.post<{ revision: number }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/content/publish`,
+      { revision },
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  getMemberships(
+    restaurantId: string,
+    accessToken: string,
+  ): Observable<{ memberships: TenantMembershipRecord[] }> {
+    return this.http.get<{ memberships: TenantMembershipRecord[] }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/memberships`,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  upsertMembership(
+    restaurantId: string,
+    membership: TenantMembershipRecord & { reason: string },
+    accessToken: string,
+  ): Observable<{ status: string }> {
+    return this.http.put<{ status: string }>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/memberships`,
+      membership,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  removeMembership(
+    restaurantId: string,
+    userId: string,
+    reason: string,
+    accessToken: string,
+  ): Observable<void> {
+    return this.http.delete<void>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/memberships/${encodeURIComponent(userId)}`,
+      {
+        headers: this.authorization(accessToken),
+        body: { reason },
+      },
     );
   }
 

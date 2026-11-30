@@ -106,6 +106,20 @@ export interface TableBlockRecord {
   reason: string;
 }
 
+export interface EditableTenantContent {
+  revision: number;
+  status: "draft" | "published" | "archived";
+  clientData: Record<string, unknown>;
+  allergens: unknown[];
+  menuIndex: Record<string, unknown>;
+  menuCategories: Record<string, unknown>;
+}
+
+export interface TenantMembershipRecord {
+  userId: string;
+  role: RestaurantMemberRole;
+}
+
 export class TenantStoreError extends Error {
   constructor(readonly statusCode: number, message: string) {
     super(message);
@@ -185,6 +199,37 @@ export interface TenantStore {
     fromDate: string,
     toDate: string,
   ): Promise<RestaurantReservation[] | null>;
+  getEditableContent?(
+    userId: string,
+    restaurantId: string,
+  ): Promise<EditableTenantContent | null>;
+  saveEditableContent?(
+    userId: string,
+    restaurantId: string,
+    content: Omit<EditableTenantContent, "revision" | "status">,
+  ): Promise<{ revision: number } | null>;
+  publishEditableContent?(
+    userId: string,
+    restaurantId: string,
+    revision: number,
+  ): Promise<{ revision: number } | null>;
+  listMemberships?(
+    userId: string,
+    restaurantId: string,
+  ): Promise<TenantMembershipRecord[] | null>;
+  upsertMembership?(
+    actorUserId: string,
+    restaurantId: string,
+    targetUserId: string,
+    role: RestaurantMemberRole,
+    reason: string,
+  ): Promise<boolean>;
+  removeMembership?(
+    actorUserId: string,
+    restaurantId: string,
+    targetUserId: string,
+    reason: string,
+  ): Promise<boolean>;
 }
 
 interface MembershipRow extends QueryResultRow {
@@ -243,6 +288,54 @@ export async function withAuthenticatedUser<T>(
     if (transactionStarted) {
       await client.query("ROLLBACK");
     }
+    throw error;
+  } finally {
+    client.release();
+  }
+}
+
+export async function provisionRestaurant(
+  pool: Pool,
+  input: {
+    restaurantId: string;
+    name: string;
+    timeZone: string;
+    ownerUserId: string;
+  },
+): Promise<{ restaurantId: string }> {
+  const client = await pool.connect();
+  try {
+    await client.query("BEGIN");
+    await client.query(
+      `INSERT INTO restaurants (id, name, time_zone)
+       VALUES ($1, $2, $3)
+       ON CONFLICT (id) DO UPDATE SET name = EXCLUDED.name, time_zone = EXCLUDED.time_zone`,
+      [input.restaurantId, input.name, input.timeZone],
+    );
+    await client.query(
+      `INSERT INTO restaurant_memberships (user_id, restaurant_id, role)
+       VALUES ($1, $2, 'owner')
+       ON CONFLICT (user_id, restaurant_id) DO UPDATE SET role = 'owner'`,
+      [input.ownerUserId, input.restaurantId],
+    );
+    await client.query(
+      `INSERT INTO availability_rules
+         (restaurant_id, maximum_party_size, online_booking_enabled,
+          booking_terms_version, privacy_notice_version)
+       VALUES ($1, 100, false, 'unset', 'unset')
+       ON CONFLICT (restaurant_id) DO NOTHING`,
+      [input.restaurantId],
+    );
+    await client.query(
+      `INSERT INTO tenant_membership_audit
+         (restaurant_id, target_user_id, actor_user_id, action, new_role, reason)
+       VALUES ($1, $2, $2, 'provisioned', 'owner', 'Initial tenant provisioning')`,
+      [input.restaurantId, input.ownerUserId],
+    );
+    await client.query("COMMIT");
+    return { restaurantId: input.restaurantId };
+  } catch (error) {
+    await client.query("ROLLBACK");
     throw error;
   } finally {
     client.release();
@@ -1047,6 +1140,266 @@ export function createTenantStore(pool: Pool): TenantStore {
           status: row.status,
           createdAt: row.created_at,
         }));
+      });
+    },
+    async getEditableContent(userId, restaurantId) {
+      return withAuthenticatedUser(pool, userId, async (client) => {
+        const membership = await client.query(
+          `SELECT 1 FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2
+             AND role IN ('owner', 'admin') LIMIT 1`,
+          [userId, restaurantId],
+        );
+        if (!membership.rowCount) {
+          return null;
+        }
+        const version = await client.query<{
+          revision: number;
+          status: "draft" | "published" | "archived";
+          client_data: Record<string, unknown>;
+          allergens: unknown[];
+          menu_index: Record<string, unknown>;
+          menu_categories: Record<string, unknown>;
+        }>(
+          `SELECT revision, status, client_data, allergens, menu_index, menu_categories
+           FROM tenant_content_versions
+           WHERE restaurant_id = $1
+           ORDER BY CASE WHEN status = 'draft' THEN 0 ELSE 1 END, revision DESC
+           LIMIT 1`,
+          [restaurantId],
+        );
+        if (version.rows[0]) {
+          const row = version.rows[0];
+          return {
+            revision: row.revision,
+            status: row.status,
+            clientData: row.client_data,
+            allergens: row.allergens,
+            menuIndex: row.menu_index,
+            menuCategories: row.menu_categories,
+          };
+        }
+        const published = await client.query<{
+          client_data: Record<string, unknown>;
+          allergens: unknown[];
+          menu_index: Record<string, unknown>;
+          menu_categories: Record<string, unknown>;
+        }>(
+          `SELECT client_data, allergens, menu_index, menu_categories
+           FROM restaurant_content WHERE restaurant_id = $1`,
+          [restaurantId],
+        );
+        const row = published.rows[0];
+        return row ? {
+          revision: 1,
+          status: "published",
+          clientData: row.client_data,
+          allergens: row.allergens,
+          menuIndex: row.menu_index,
+          menuCategories: row.menu_categories,
+        } : null;
+      });
+    },
+    async saveEditableContent(userId, restaurantId, content) {
+      return withAuthenticatedUser(pool, userId, async (client) => {
+        const canManage = await client.query(
+          `SELECT 1 FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2
+             AND role IN ('owner', 'admin') LIMIT 1`,
+          [userId, restaurantId],
+        );
+        if (!canManage.rowCount) {
+          return null;
+        }
+        const revisionResult = await client.query<{ revision: number }>(
+          `INSERT INTO tenant_content_versions
+             (restaurant_id, revision, status, client_data, allergens,
+              menu_index, menu_categories, created_by)
+           SELECT $1,
+                  COALESCE(MAX(revision), 0) + 1,
+                  'draft',
+                  $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb, $6
+           FROM tenant_content_versions
+           WHERE restaurant_id = $1
+           RETURNING revision`,
+          [
+            restaurantId,
+            JSON.stringify(content.clientData),
+            JSON.stringify(content.allergens),
+            JSON.stringify(content.menuIndex),
+            JSON.stringify(content.menuCategories),
+            userId,
+          ],
+        );
+        return revisionResult.rows[0] ? { revision: revisionResult.rows[0].revision } : null;
+      });
+    },
+    async publishEditableContent(userId, restaurantId, revision) {
+      return withAuthenticatedUser(pool, userId, async (client) => {
+        const canManage = await client.query(
+          `SELECT 1 FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2
+             AND role IN ('owner', 'admin') LIMIT 1`,
+          [userId, restaurantId],
+        );
+        if (!canManage.rowCount) {
+          return null;
+        }
+        await client.query(
+          `UPDATE tenant_content_versions SET status = 'archived'
+           WHERE restaurant_id = $1 AND status = 'published'`,
+          [restaurantId],
+        );
+        const draft = await client.query<{
+          revision: number;
+          client_data: Record<string, unknown>;
+          allergens: unknown[];
+          menu_index: Record<string, unknown>;
+          menu_categories: Record<string, unknown>;
+        }>(
+          `SELECT revision, client_data, allergens, menu_index, menu_categories
+           FROM tenant_content_versions
+           WHERE restaurant_id = $1 AND revision = $2 AND status = 'draft'
+           FOR UPDATE`,
+          [restaurantId, revision],
+        );
+        const row = draft.rows[0];
+        if (!row) {
+          return null;
+        }
+        await client.query(
+          `INSERT INTO restaurant_content
+             (restaurant_id, client_data, allergens, menu_index, menu_categories)
+           VALUES ($1, $2::jsonb, $3::jsonb, $4::jsonb, $5::jsonb)
+           ON CONFLICT (restaurant_id) DO UPDATE SET
+             client_data = EXCLUDED.client_data,
+             allergens = EXCLUDED.allergens,
+             menu_index = EXCLUDED.menu_index,
+             menu_categories = EXCLUDED.menu_categories,
+             updated_at = now()`,
+          [
+            restaurantId,
+            JSON.stringify(row.client_data),
+            JSON.stringify(row.allergens),
+            JSON.stringify(row.menu_index),
+            JSON.stringify(row.menu_categories),
+          ],
+        );
+        await client.query(
+          `UPDATE tenant_content_versions
+           SET status = 'published', published_at = now()
+           WHERE restaurant_id = $1 AND revision = $2`,
+          [restaurantId, revision],
+        );
+        return { revision };
+      });
+    },
+    async listMemberships(userId, restaurantId) {
+      return withAuthenticatedUser(pool, userId, async (client) => {
+        const canManage = await client.query(
+          `SELECT 1 FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2
+             AND role IN ('owner', 'admin') LIMIT 1`,
+          [userId, restaurantId],
+        );
+        if (!canManage.rowCount) {
+          return null;
+        }
+        const result = await client.query<{ user_id: string; role: string }>(
+          `SELECT user_id, role::text FROM restaurant_memberships
+           WHERE restaurant_id = $1 ORDER BY role, user_id`,
+          [restaurantId],
+        );
+        return result.rows.map((row) => ({
+          userId: row.user_id,
+          role: restaurantMemberRoleSchema.parse(row.role),
+        }));
+      });
+    },
+    async upsertMembership(actorUserId, restaurantId, targetUserId, role, reason) {
+      return withAuthenticatedUser(pool, actorUserId, async (client) => {
+        const canManage = await client.query(
+          `SELECT 1 FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2
+             AND role IN ('owner', 'admin') LIMIT 1`,
+          [actorUserId, restaurantId],
+        );
+        if (!canManage.rowCount) {
+          return false;
+        }
+        const previous = await client.query<{ role: string }>(
+          `SELECT role::text FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2`,
+          [targetUserId, restaurantId],
+        );
+        await client.query(
+          `INSERT INTO restaurant_memberships (user_id, restaurant_id, role)
+           VALUES ($1, $2, $3)
+           ON CONFLICT (user_id, restaurant_id)
+           DO UPDATE SET role = EXCLUDED.role`,
+          [targetUserId, restaurantId, role],
+        );
+        await client.query(
+          `INSERT INTO tenant_membership_audit
+             (restaurant_id, target_user_id, actor_user_id, action,
+              previous_role, new_role, reason)
+           VALUES ($1, $2, $3, $4, $5::restaurant_member_role, $6, $7)`,
+          [
+            restaurantId,
+            targetUserId,
+            actorUserId,
+            previous.rowCount ? "role_updated" : "invited",
+            previous.rows[0]?.role ?? null,
+            role,
+            reason,
+          ],
+        );
+        return true;
+      });
+    },
+    async removeMembership(actorUserId, restaurantId, targetUserId, reason) {
+      return withAuthenticatedUser(pool, actorUserId, async (client) => {
+        const canManage = await client.query(
+          `SELECT 1 FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2
+             AND role IN ('owner', 'admin') LIMIT 1`,
+          [actorUserId, restaurantId],
+        );
+        if (!canManage.rowCount) {
+          return false;
+        }
+        const target = await client.query<{ role: string }>(
+          `SELECT role::text FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2`,
+          [targetUserId, restaurantId],
+        );
+        if (!target.rowCount) {
+          return false;
+        }
+        if (target.rows[0].role === "owner") {
+          const owners = await client.query(
+            `SELECT 1 FROM restaurant_memberships
+             WHERE restaurant_id = $1 AND role = 'owner'
+             LIMIT 2`,
+            [restaurantId],
+          );
+          if (owners.rowCount === 1) {
+            throw new TenantStoreError(409, "A tenant must retain at least one owner");
+          }
+        }
+        await client.query(
+          `DELETE FROM restaurant_memberships
+           WHERE user_id = $1 AND restaurant_id = $2`,
+          [targetUserId, restaurantId],
+        );
+        await client.query(
+          `INSERT INTO tenant_membership_audit
+             (restaurant_id, target_user_id, actor_user_id, action,
+              previous_role, new_role, reason)
+           VALUES ($1, $2, $3, 'removed', $4::restaurant_member_role, NULL, $5)`,
+          [restaurantId, targetUserId, actorUserId, target.rows[0].role, reason],
+        );
+        return true;
       });
     },
     async exportReservations(userId, restaurantId, fromDate, toDate) {
