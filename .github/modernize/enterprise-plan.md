@@ -130,6 +130,21 @@ Live provider operations require credentials and owner approval:
 - Real tenant, menu, legal document and QR ownership data.
 - Commercial pricing, retention, support and contract decisions.
 
+## Progress
+
+- [x] Assessment report and enterprise plan committed.
+- [x] Compatible Capacitor, Ionic, RxJS, tslib, Prettier and package updates applied.
+- [x] Explicit PostgreSQL reservation test runner added.
+- [x] Notification outbox worker with signature, retries and bounded processing added.
+- [x] Staging Render configuration and runbook added.
+- [x] Tenant-specific QR URL and downloadable image added to the backoffice.
+- [ ] Live two-tenant RLS verification on Supabase: requires staging/production credentials.
+- [ ] Owner invitation/bootstrap and membership UI: requires a provisioning policy decision and Supabase users.
+- [ ] Menu/profile/content editor: requires domain schema, UX signoff and publication workflow.
+- [ ] Notification provider delivery: requires an approved provider account and webhook secret.
+- [ ] Custom domains and canonical tenant SEO: requires real domains and DNS ownership.
+- [ ] Real legal documents and tenant data: requires owner approval.
+
 ## Requirement Mapping
 
 | REQ | Plan Items | Evidence |
