@@ -129,6 +129,8 @@ database rimane su Supabase. Nel servizio API Render, imposta queste variabili:
   verificare il server usa `DATABASE_SSL=verify-full` e una connection string
   con `sslmode=verify-full` (per Supabase configura anche la CA richiesta).
   `IDEMPOTENCY_SECRET` viene generato dal blueprint.
+- `PLATFORM_PROVISIONING_KEY` protegge l'API di provisioning iniziale dei tenant;
+  deve essere un segreto casuale di almeno 32 caratteri e non viene mai esposto al browser.
 - `API_BASE_URL` è collegato automaticamente all'host dell'API Render.
 
 Non inserire credenziali nel repository. Dopo il deploy iniziale, il comando
