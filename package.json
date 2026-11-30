@@ -19,6 +19,7 @@
     "server:migrate": "node server/dist/migrate.js",
     "server:migrate:neon": "node --env-file=server/.env server/dist/migrate.js",
     "server:test": "vitest run server/src",
+    "server:test:postgres": "node --env-file=server/.env node_modules/vitest/vitest.mjs run server/src/reservation-service.postgres.spec.ts",
     "server:test:neon": "node --env-file=server/.env node_modules/vitest/vitest.mjs run server/src",
     "cap:sync": "cap sync",
     "cap:open:android": "cap open android",
