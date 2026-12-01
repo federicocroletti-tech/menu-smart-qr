@@ -1,20 +1,35 @@
-import { HttpClient } from '@angular/common/http';
+import { HttpClient, HttpErrorResponse } from '@angular/common/http';
 import { Injectable } from '@angular/core';
 import {
+  TimeoutError,
   Observable,
   catchError,
   forkJoin,
   map,
   of,
+  retry,
   shareReplay,
-  switchMap,
   throwError,
+  timer,
+  timeout,
+  switchMap,
 } from 'rxjs';
 
 import type { Allergen } from '../models/allergen.model';
 import type { Client } from '../models/client.model';
 import type { MenuCategory, MenuIndex } from '../models/menu.model';
 import { RuntimeConfigService } from './runtime-config.service';
+
+// Generous per-attempt budget: free-tier hosting can take ~60s to wake up.
+const API_REQUEST_TIMEOUT_MS = 30_000;
+const API_RETRY_COUNT = 3;
+const API_RETRY_BASE_DELAY_MS = 1_000;
+
+function isTransientApiError(error: unknown): boolean {
+  return error instanceof TimeoutError ||
+    (error instanceof HttpErrorResponse &&
+      (error.status === 0 || error.status >= 500));
+}
 
 export interface RestaurantContent {
   client: Client;
@@ -52,6 +67,17 @@ export class RestaurantContentApiService {
         ? this.getBundledContent(restaurantId)
         : this.http.get<RestaurantContent>(
             `${this.runtimeConfig.apiV1BaseUrl}/restaurants/${encodeURIComponent(restaurantId)}/content`,
+          ).pipe(
+            timeout(API_REQUEST_TIMEOUT_MS),
+            retry({
+              count: API_RETRY_COUNT,
+              delay: (error: unknown, retryCount: number) =>
+                isTransientApiError(error)
+                  ? timer(
+                      API_RETRY_BASE_DELAY_MS * 2 ** (retryCount - 1),
+                    )
+                  : throwError(() => error),
+            }),
           )
     ).pipe(
       catchError((error: unknown) => {

@@ -73,6 +73,12 @@ jobs:
       - name: Test reservation API
         run: npm run server:test
 
+      - name: Install Chromium for PostgreSQL browser integration
+        run: npx playwright install --with-deps chromium
+
+      - name: Test browser-to-PostgreSQL reservation flow
+        run: npm run test:e2e -- reservation-postgres --workers=1
+
       - name: Run unit tests
         run: npm test -- --watch=false
 

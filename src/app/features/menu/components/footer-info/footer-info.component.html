@@ -53,7 +53,7 @@
       }
       @if (client.contacts.phone) {
         <p>
-          <strong>Phone:</strong>
+          <strong>{{ translationService.translate('phone') }}:</strong>
           <a [href]="'tel:' + client.contacts.phone.replace(/\s+/g, '')">{{ client.contacts.phone }}</a>
         </p>
       }

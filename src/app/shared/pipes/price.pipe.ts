@@ -4,6 +4,7 @@ import { TranslationService } from '../../core/services/translation.service';
 @Pipe({
   name: 'price',
   standalone: true,
+  pure: false,
 })
 export class PricePipe implements PipeTransform {
   constructor(private readonly translationService: TranslationService) {}

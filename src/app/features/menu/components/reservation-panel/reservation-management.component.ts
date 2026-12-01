@@ -1,6 +1,6 @@
 import { CommonModule } from '@angular/common';
 import { HttpErrorResponse } from '@angular/common/http';
-import { Component, Input } from '@angular/core';
+import { ChangeDetectorRef, Component, Input } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 
 import {
@@ -19,7 +19,8 @@ import { TranslationService } from '../../../../core/services/translation.servic
 export class ReservationManagementComponent {
   @Input() timeZone = 'UTC';
 
-  confirmationCode = '';
+  @Input() confirmationCode = '';
+  private retrievedCode = '';
   reservation: ReservationDetails | null = null;
   lookupErrorKey = '';
   cancellationErrorKey = '';
@@ -31,6 +32,7 @@ export class ReservationManagementComponent {
   constructor(
     public readonly translationService: TranslationService,
     private readonly reservationApiService: ReservationApiService,
+    private readonly changeDetector: ChangeDetectorRef,
   ) {}
 
   get canLookup(): boolean {
@@ -41,6 +43,7 @@ export class ReservationManagementComponent {
 
   get canCancel(): boolean {
     return this.reservation?.status === 'confirmed' &&
+      this.confirmationCode.trim() === this.retrievedCode &&
       !this.isCancelling &&
       !this.isLookingUp;
   }
@@ -62,13 +65,16 @@ export class ReservationManagementComponent {
     this.cancellationErrorKey = '';
     this.cancellationNoticeKey = '';
     this.confirmCancellation = false;
+    const code = this.confirmationCode.trim();
 
     this.reservationApiService
-      .getReservation(this.confirmationCode.trim())
+      .getReservation(code)
       .subscribe({
         next: (reservation) => {
           this.reservation = reservation;
+          this.retrievedCode = code;
           this.isLookingUp = false;
+          this.changeDetector.markForCheck();
         },
         error: (error: unknown) => {
           if (!(error instanceof HttpErrorResponse && error.status === 404)) {
@@ -79,6 +85,7 @@ export class ReservationManagementComponent {
               ? 'reservationNotFound'
               : 'reservationLookupError';
           this.isLookingUp = false;
+          this.changeDetector.markForCheck();
         },
       });
   }
@@ -92,7 +99,7 @@ export class ReservationManagementComponent {
     this.cancellationErrorKey = '';
     this.cancellationNoticeKey = '';
     this.reservationApiService
-      .cancelReservation(this.confirmationCode.trim())
+      .cancelReservation(this.retrievedCode)
       .subscribe({
         next: (result) => {
           if (this.reservation) {
@@ -103,6 +110,7 @@ export class ReservationManagementComponent {
             : 'reservationCancellationCompleted';
           this.isCancelling = false;
           this.confirmCancellation = false;
+          this.changeDetector.markForCheck();
         },
         error: (error: unknown) => {
           console.error('Failed to cancel reservation:', error);
@@ -111,6 +119,7 @@ export class ReservationManagementComponent {
               ? 'reservationCancellationUnavailable'
               : 'reservationCancellationError';
           this.isCancelling = false;
+          this.changeDetector.markForCheck();
         },
       });
   }

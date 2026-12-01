@@ -76,9 +76,12 @@ export class AdminPortalComponent implements OnInit {
   isSigningIn = false;
   isSaving = false;
   errorMessage = '';
+  tenantEditorErrorMessage = '';
+  tenantQrErrorMessage = '';
   successMessage = '';
   readonly isAuthConfigured: boolean;
   private loadSequence = 0;
+  private tenantEditorSequence = 0;
 
   constructor(
     private readonly auth: AdminAuthService,
@@ -111,11 +114,13 @@ export class AdminPortalComponent implements OnInit {
       this.errorMessage = 'Accesso non riuscito. Verifica le credenziali e riprova.';
     } finally {
       this.isSigningIn = false;
+      this.changeDetector.markForCheck();
     }
   }
 
   async signOut(): Promise<void> {
     this.loadSequence += 1;
+    this.tenantEditorSequence += 1;
     this.errorMessage = '';
     try {
       await this.auth.signOut();
@@ -126,19 +131,46 @@ export class AdminPortalComponent implements OnInit {
       this.tables = [];
       this.exceptions = [];
       this.reservationEdits = {};
+      this.editableContent = null;
+      this.editableContentJson = '';
+      this.memberships = [];
+      this.tenantQrUrl = '';
+      this.tenantQrDataUrl = '';
+      this.successMessage = '';
+      this.tenantEditorErrorMessage = '';
+      this.tenantQrErrorMessage = '';
       this.hasMore = false;
       this.isLoading = false;
     } catch (error: unknown) {
       console.error('Backoffice sign-out failed:', error);
       this.errorMessage = 'Non è stato possibile uscire. Riprova.';
+    } finally {
+      this.changeDetector.markForCheck();
     }
   }
 
   async selectRestaurant(): Promise<void> {
+    this.loadSequence += 1;
+    this.tenantEditorSequence += 1;
+    const restaurantId = this.selectedRestaurantId;
+    this.successMessage = '';
+    this.reservations = [];
+    this.tables = [];
+    this.exceptions = [];
+    this.reservationEdits = {};
+    this.editableContent = null;
+    this.editableContentJson = '';
+    this.memberships = [];
     this.offset = 0;
     this.manualReservation.tableIds = [];
     await this.generateTenantQr();
+    if (restaurantId !== this.selectedRestaurantId) {
+      return;
+    }
     await this.loadTenantEditor();
+    if (restaurantId !== this.selectedRestaurantId) {
+      return;
+    }
     await this.loadReservations();
   }
 
@@ -247,6 +279,7 @@ export class AdminPortalComponent implements OnInit {
       );
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -287,6 +320,7 @@ export class AdminPortalComponent implements OnInit {
       );
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -324,6 +358,7 @@ export class AdminPortalComponent implements OnInit {
       );
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -350,6 +385,7 @@ export class AdminPortalComponent implements OnInit {
       );
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -379,6 +415,7 @@ export class AdminPortalComponent implements OnInit {
       this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile salvare il contenuto.');
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -401,6 +438,7 @@ export class AdminPortalComponent implements OnInit {
       this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile pubblicare il contenuto.');
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -425,6 +463,7 @@ export class AdminPortalComponent implements OnInit {
       this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile aggiornare la membership.');
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -448,6 +487,7 @@ export class AdminPortalComponent implements OnInit {
       this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile rimuovere la membership.');
     } finally {
       this.isSaving = false;
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -484,6 +524,10 @@ export class AdminPortalComponent implements OnInit {
   }
 
   private async generateTenantQr(): Promise<void> {
+    const restaurantId = this.selectedRestaurantId;
+    const sequence = this.loadSequence;
+    this.tenantQrDataUrl = '';
+    this.tenantQrErrorMessage = '';
     if (!this.selectedRestaurantId) {
       this.tenantQrUrl = '';
       this.tenantQrDataUrl = '';
@@ -498,23 +542,38 @@ export class AdminPortalComponent implements OnInit {
     this.tenantQrUrl = origin
       ? `${origin}/r/${encodeURIComponent(this.selectedRestaurantId)}`
       : `/r/${encodeURIComponent(this.selectedRestaurantId)}`;
-    this.tenantQrDataUrl = await QRCode.toDataURL(this.tenantQrUrl, {
-      width: 256,
-      margin: 2,
-      errorCorrectionLevel: 'M',
-    });
+    try {
+      const dataUrl = await QRCode.toDataURL(this.tenantQrUrl, {
+        width: 256,
+        margin: 2,
+        errorCorrectionLevel: 'M',
+      });
+      if (restaurantId === this.selectedRestaurantId && sequence === this.loadSequence) {
+        this.tenantQrDataUrl = dataUrl;
+      }
+    } catch (error: unknown) {
+      if (restaurantId === this.selectedRestaurantId && sequence === this.loadSequence) {
+        console.error('Failed to generate tenant QR:', error);
+        this.tenantQrErrorMessage = 'Non è stato possibile generare il QR del ristorante.';
+      }
+    } finally {
+      this.changeDetector.markForCheck();
+    }
   }
 
   private async loadTenantEditor(): Promise<void> {
+    const sequence = ++this.tenantEditorSequence;
+    this.editableContent = null;
+    this.editableContentJson = '';
+    this.memberships = [];
+    this.tenantEditorErrorMessage = '';
     if (!this.session || !this.selectedRestaurantId) {
-      this.editableContent = null;
-      this.editableContentJson = '';
-      this.memberships = [];
       return;
     }
     if (!this.canManageSelectedRestaurant) {
       return;
     }
+    const restaurantId = this.selectedRestaurantId;
     try {
       const [content, memberships] = await Promise.all([
         firstValueFrom(this.adminApi.getEditableContent(
@@ -526,6 +585,9 @@ export class AdminPortalComponent implements OnInit {
           this.session.access_token,
         )),
       ]);
+      if (sequence !== this.tenantEditorSequence || restaurantId !== this.selectedRestaurantId || !this.session) {
+        return;
+      }
       this.editableContent = content;
       this.editableContentJson = JSON.stringify({
         clientData: content.clientData,
@@ -535,7 +597,16 @@ export class AdminPortalComponent implements OnInit {
       }, null, 2);
       this.memberships = memberships.memberships;
     } catch (error: unknown) {
+      if (sequence !== this.tenantEditorSequence || restaurantId !== this.selectedRestaurantId || !this.session) {
+        return;
+      }
       console.error('Failed to load tenant editor:', error);
+      this.tenantEditorErrorMessage = this.apiErrorMessage(
+        error,
+        'Non è stato possibile caricare i contenuti e gli operatori. Riprova.',
+      );
+    } finally {
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -578,6 +649,7 @@ export class AdminPortalComponent implements OnInit {
       if (sequence === this.loadSequence) {
         this.isLoading = false;
       }
+      this.changeDetector.markForCheck();
     }
   }
 
@@ -650,6 +722,7 @@ export class AdminPortalComponent implements OnInit {
       if (sequence === this.loadSequence) {
         this.isLoading = false;
       }
+      this.changeDetector.markForCheck();
     }
   }
 

@@ -9,6 +9,7 @@ import {
 } from "@angular/core";
 import {
   Subject,
+  Subscription,
   combineLatest,
   distinctUntilChanged,
   filter,
@@ -80,6 +81,7 @@ import { OrderCartService } from "../../../../core/services/order-cart.service";
 })
 export class MenuPageComponent implements OnInit, OnDestroy {
   private readonly destroy$ = new Subject<void>();
+  private loadSubscription?: Subscription;
   private readonly document = inject(DOCUMENT);
   private readonly cdr = inject(ChangeDetectorRef);
 
@@ -119,6 +121,7 @@ export class MenuPageComponent implements OnInit, OnDestroy {
   }
 
   ngOnDestroy(): void {
+    this.loadSubscription?.unsubscribe();
     this.destroy$.next();
     this.destroy$.complete();
   }
@@ -240,7 +243,8 @@ export class MenuPageComponent implements OnInit, OnDestroy {
   }
 
   private loadPageData(): void {
-    this.appConfigService
+    this.loadSubscription?.unsubscribe();
+    this.loadSubscription = this.appConfigService
       .getActiveClient()
       .pipe(
         distinctUntilChanged(),
@@ -259,7 +263,7 @@ export class MenuPageComponent implements OnInit, OnDestroy {
                 client === null || client.id === restaurantId,
             ),
             take(1),
-            timeout(10000),
+            timeout(135_000),
           ),
         ),
         takeUntil(this.destroy$),

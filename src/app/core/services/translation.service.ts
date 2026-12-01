@@ -1,4 +1,4 @@
-import { Injectable } from '@angular/core';
+import { Injectable, signal } from '@angular/core';
 import { HttpClient } from '@angular/common/http';
 import { BehaviorSubject, Observable, catchError, map, of, tap } from 'rxjs';
 
@@ -25,7 +25,8 @@ export class TranslationService {
 
   readonly currentLanguage = this.languageSubject.asObservable();
 
-  private translations: TranslationDictionary = {};
+  private readonly language = signal(this.languageSubject.value);
+  private readonly translations = signal<TranslationDictionary>({});
 
   constructor(private readonly http: HttpClient) {
     this.loadTranslations(this.languageSubject.value).subscribe();
@@ -36,13 +37,14 @@ export class TranslationService {
       return;
     }
 
+    this.language.set(language);
     this.languageSubject.next(language);
     this.saveLanguage(language);
     this.loadTranslations(language).subscribe();
   }
 
   getCurrentLanguage(): SupportedLanguage {
-    return this.languageSubject.value;
+    return this.language();
   }
 
   getSupportedLanguages(): SupportedLanguage[] {
@@ -58,19 +60,23 @@ export class TranslationService {
       .get<TranslationDictionary>(`assets/i18n/${languageToLoad}.json`)
       .pipe(
         tap((dictionary) => {
-          this.translations = dictionary ?? {};
+          if (languageToLoad === this.getCurrentLanguage()) {
+            this.translations.set(dictionary ?? {});
+          }
         }),
         map(() => undefined),
         catchError((error: unknown) => {
           console.error(`Failed to load translations for "${languageToLoad}":`, error);
-          this.translations = {};
+          if (languageToLoad === this.getCurrentLanguage()) {
+            this.translations.set({});
+          }
           return of(undefined);
         }),
       );
   }
 
   translate(key: string): string {
-    const value = this.resolveNestedValue(this.translations, key);
+    const value = this.resolveNestedValue(this.translations(), key);
     if (typeof value === 'string') {
       return value;
     }

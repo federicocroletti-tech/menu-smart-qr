@@ -34,12 +34,25 @@ describe('FooterInfoComponent map', () => {
         {
           provide: TranslationService,
           useValue: {
-            translate: (key: string) => key,
+            translate: (key: string) => key === 'phone' ? 'Telefono' : key,
             getLocalizedValue: (value?: { it?: string }) => value?.it ?? '',
           },
         },
       ],
     }).compileComponents();
+  });
+
+  it('uses the localized phone label', () => {
+    const fixture = TestBed.createComponent(FooterInfoComponent);
+    const client = createClient();
+    client.contacts.phone = '+39 081 1234567';
+    fixture.componentRef.setInput('client', client);
+    fixture.componentRef.setInput('showOpeningHours', false);
+    fixture.detectChanges();
+
+    expect(
+      fixture.nativeElement.querySelector('.contact-column').textContent,
+    ).toContain('Telefono:');
   });
 
   it('only loads the lazy map after the user asks to show it', () => {

@@ -59,6 +59,7 @@
             <select
               [(ngModel)]="selectedRestaurantId"
               name="restaurant"
+              [disabled]="isSaving"
               (ngModelChange)="selectRestaurant()"
             >
               @for (restaurant of restaurants; track restaurant.restaurantId) {
@@ -99,6 +100,9 @@
           </label>
         </div>
 
+        @if (tenantQrErrorMessage) {
+          <p class="notice notice--error" role="alert">{{ tenantQrErrorMessage }}</p>
+        }
         @if (tenantQrUrl && tenantQrDataUrl) {
           <section class="tenant-qr" aria-labelledby="tenant-qr-title">
             <h2 id="tenant-qr-title">QR pubblico del ristorante</h2>
@@ -113,6 +117,10 @@
         }
 
         @if (canManageSelectedRestaurant) {
+          @if (tenantEditorErrorMessage) {
+            <p class="notice notice--error" role="alert">{{ tenantEditorErrorMessage }}</p>
+            <button type="button" [disabled]="isSaving" (click)="selectRestaurant()">Riprova</button>
+          }
           <section class="tenant-editor" aria-labelledby="tenant-editor-title">
             <h2 id="tenant-editor-title">Contenuti del ristorante</h2>
             @if (editableContent) {
@@ -128,7 +136,7 @@
               ></textarea>
             </label>
             <div class="editor-actions">
-              <button type="button" [disabled]="isSaving" (click)="saveTenantContent()">
+              <button type="button" [disabled]="isSaving || !editableContent" (click)="saveTenantContent()">
                 Salva bozza
               </button>
               <button type="button" [disabled]="isSaving || !editableContent" (click)="publishTenantContent()">

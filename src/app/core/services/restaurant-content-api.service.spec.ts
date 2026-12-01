@@ -4,7 +4,7 @@ import {
   provideHttpClientTesting,
 } from '@angular/common/http/testing';
 import { TestBed } from '@angular/core/testing';
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 import {
   RestaurantContentApiService,
@@ -30,6 +30,7 @@ describe('RestaurantContentApiService', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     window.menuSmartQrRuntime = { apiBaseUrl: originalApiBaseUrl };
     httpTestingController.verify();
   });
@@ -114,7 +115,38 @@ describe('RestaurantContentApiService', () => {
     expect(response?.client.reservations?.enabled).toBe(false);
   });
 
-  it('does not use bundled content when a configured API request fails', () => {
+  it('retries transient API failures while the server is waking up', async () => {
+    vi.useFakeTimers();
+    let requestFailed = false;
+    let response: RestaurantContent | undefined;
+    const url =
+      'https://api.example.test/api/v1/restaurants/pizzeria-vesuvio/content';
+
+    service.getRestaurantContent('pizzeria-vesuvio').subscribe({
+      next: (content) => (response = content),
+      error: () => (requestFailed = true),
+    });
+
+    httpTestingController
+      .expectOne(url)
+      .flush('API unavailable', {
+        status: 503,
+        statusText: 'Service Unavailable',
+      });
+
+    await vi.advanceTimersByTimeAsync(1_000);
+    httpTestingController.expectOne(url).flush({
+      client: { id: 'pizzeria-vesuvio' },
+      allergens: [],
+      menuIndex: { currency: 'EUR', categories: [] },
+      menuCategories: {},
+    });
+
+    expect(response?.client.id).toBe('pizzeria-vesuvio');
+    expect(requestFailed).toBe(false);
+  });
+
+  it('does not use bundled content when a permanent API error occurs', () => {
     let requestFailed = false;
     service.getRestaurantContent('pizzeria-vesuvio').subscribe({
       error: () => (requestFailed = true),
@@ -124,9 +156,9 @@ describe('RestaurantContentApiService', () => {
       .expectOne(
         'https://api.example.test/api/v1/restaurants/pizzeria-vesuvio/content',
       )
-      .flush('API unavailable', {
-        status: 503,
-        statusText: 'Service Unavailable',
+      .flush('Restaurant not found', {
+        status: 404,
+        statusText: 'Not Found',
       });
 
     expect(requestFailed).toBe(true);
@@ -143,9 +175,9 @@ describe('RestaurantContentApiService', () => {
     service.getRestaurantContent('pizzeria-vesuvio').subscribe({
       error: () => undefined,
     });
-    httpTestingController.expectOne(url).flush('API unavailable', {
-      status: 503,
-      statusText: 'Service Unavailable',
+    httpTestingController.expectOne(url).flush('Restaurant not found', {
+      status: 404,
+      statusText: 'Not Found',
     });
 
     service

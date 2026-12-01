@@ -131,7 +131,7 @@
       "enablePrices": true,
       "enableDescriptions": true,
       "enableOrders": true,
-      "enableReservations": true,
+      "enableReservations": false,
       "showPromotion": true,
       "enableMap": true
     }

@@ -100,15 +100,16 @@ un locale operativo.
 L'app legge profilo, allergeni, indice menu e categorie dall'endpoint
 `GET /api/v1/restaurants/:id/content`; l'API Express li legge dalla tabella
 `restaurant_content`. Le prenotazioni sono controllate e confermate tramite
-l'API, che registra hold, ospite, conferma e consensi in PostgreSQL. Il menu e
-il profilo non hanno ancora una schermata di modifica: il seed JSON inserisce
-solo i record mancanti e non sovrascrive i dati esistenti; dopo l'importazione il
-database resta la fonte runtime.
+l'API, che registra hold, ospite, conferma e consensi in PostgreSQL. Il backoffice
+permette a owner/admin di modificare profilo e menu tramite editor JSON, salvare
+una bozza e pubblicarne la revisione. Il seed JSON inserisce solo i record mancanti
+e non sovrascrive i dati esistenti; dopo l'importazione il database resta la fonte runtime.
 
 Se `API_BASE_URL` non è configurato, il sito mostra i contenuti JSON inclusi in
 modalità demo e disabilita ordini e prenotazioni, con un avviso visibile. Se
 l'API è configurata ma non raggiungibile, il sito mostra l'errore senza
-ripiegare silenziosamente sui dati demo.
+ripiegare silenziosamente sui dati demo. Il pulsante Riprova effettua una nuova
+richiesta senza richiedere il ricaricamento della pagina.
 
 Il blueprint `render.yaml` configura il sito statico e l'API Node su Render. Il
 database rimane su Supabase. Nel servizio API Render, imposta queste variabili:
@@ -124,7 +125,8 @@ database rimane su Supabase. Nel servizio API Render, imposta queste variabili:
   utilizzati solo dal login del backoffice. La chiave `publishable` è destinata
   al browser; non inserire mai `service_role` o credenziali database nel sito.
   Configura la chiave anche nel servizio statico Render: il blueprint la
-  dichiara senza un valore predefinito.
+  dichiara senza un valore predefinito. Il build di produzione si interrompe se
+  la configurazione manca, invece di pubblicare un backoffice non utilizzabile.
 - `DATABASE_SSL=require` abilita TLS ma non verifica il certificato; per
   verificare il server usa `DATABASE_SSL=verify-full` e una connection string
   con `sslmode=verify-full` (per Supabase configura anche la CA richiesta).
@@ -148,9 +150,31 @@ npm run server:start
 In un secondo terminale, `npm start` avvia Angular e inoltra `/api` a
 `localhost:3000`. Verifica API e log di deploy; `npm run server:test` esegue i
 test HTTP/unitari e `npm run server:build` controlla la compilazione del server.
-`npm run test:e2e` avvia il sito e verifica nel browser Chromium il caricamento
-del menu da URL tenant e nome accessibile, focus e chiusura della finestra
-prenotazioni. La CI controlla anche le dipendenze npm, installa Chromium e usa un
+`npm run test:e2e` avvia il sito e verifica nel browser Chromium:
+
+- menu per tenant, accessibilità e navigazione da tastiera del dialogo;
+- cambio lingua di testi e prezzi, con selezione conservata al ricaricamento;
+- recupero del menu con Riprova dopo un errore API;
+- carrello mobile, apertura WhatsApp e ripristino degli articoli;
+- disponibilità, hold, conferma, recupero e cancellazione della prenotazione;
+- errore di login, accesso owner, salvataggio bozza, pubblicazione e logout.
+
+La suite browser generale usa API e autenticazione simulate e dati sintetici.
+Il test `reservation-postgres` usa invece Express e PostgreSQL reali: crea un
+tenant isolato, prenota dal browser, verifica il record nel database, recupera
+e cancella la prenotazione dalla UI e verifica lo stato persistito. Al termine
+rimuove soltanto i record del tenant sintetico. Richiede
+`RESERVATION_TEST_DATABASE_URL` (solo PostgreSQL locale o Neon di test); senza
+questa variabile viene saltato. La CI lo esegue obbligatoriamente sul database
+temporaneo del job backend. Per eseguirlo con la configurazione Neon locale:
+
+```powershell
+node --env-file=server/.env .\node_modules\@playwright\test\cli.js test reservation-postgres --workers=1
+```
+
+I test non inviano messaggi WhatsApp, non toccano prenotazioni di produzione
+e non attestano un deploy o un login Supabase live.
+La CI controlla anche le dipendenze npm, installa Chromium e usa un
 PostgreSQL temporaneo: crea lo schema auth di test, applica tutte le migrazioni e
 richiede che la suite di concorrenza prenotazioni venga eseguita (non saltata).
 Per usare il database Neon isolato di test, configura localmente
@@ -177,7 +201,7 @@ Render è adatto a prove, ma può sospendere il servizio API dopo inattività; p
 prenotazioni in produzione seleziona un piano sempre attivo.
 
 **Pizzeria Vesuvio è un demo con dati fittizi e le prenotazioni sono disabilitate.**
-Il profilo non configura URL o versioni legali. Le pagine
+Il profilo include soltanto link e versioni dimostrativi. Le pagine
 `/legal/demo-booking-terms.html` e `/legal/demo-privacy-notice.html` sono bozze
 dimostrative, non documenti legali e non vanno usate per raccogliere prenotazioni
 o dati reali. Prima di attivare un locale reale, configura entrambi i documenti
@@ -185,13 +209,15 @@ HTTPS e le relative versioni, approvati dal titolare e adeguati al servizio.
 Le tabelle attuali sono dimostrative e non descrivono una sala reale. Bar Milano
 e The Corner Pub non hanno ancora una configurazione di prenotazione equivalente.
 
-Il backoffice non include ancora funzioni per modificare menu, orari, tavoli,
-regole o documenti. Per il piano multi-ristorante, i limiti attuali e la
+Il backoffice include l'editor JSON dei contenuti, pubblicazione delle revisioni,
+QR del locale, gestione operatori e prenotazioni. Non include ancora editor
+guidati per menu, orari, tavoli, regole o documenti. Per il piano multi-ristorante, i limiti attuali e la
 gestione prudente degli ambienti, vedere
 [il piano operativo SaaS multi-tenant](./docs/saas-multitenant-rollout.md).
-La pagina di accesso del backoffice è disponibile su `/admin`; nella prima
-versione consente accesso e consultazione delle prenotazioni per le membership
-già provisionate, non la modifica dei contenuti.
+La pagina di accesso del backoffice è disponibile su `/admin` per le membership
+già provisionate; staff consulta le prenotazioni, owner/admin possono gestirle
+e modificare i contenuti. La configurazione Supabase del sito statico e il deploy
+devono essere completati prima di verificare il flusso su un ambiente remoto.
 
 Il pannello cliente consente di recuperare una prenotazione con il codice di
 conferma e, se ancora cancellabile, di richiederne la cancellazione. Durante la

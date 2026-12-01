@@ -1,5 +1,5 @@
 import { Injectable } from '@angular/core';
-import { Observable, catchError, map, of, shareReplay, switchMap } from 'rxjs';
+import { Observable, catchError, map, of, switchMap } from 'rxjs';
 
 import type { Allergen } from '../models/allergen.model';
 import { AppConfigService } from './app-config.service';
@@ -27,7 +27,6 @@ export class AllergenService {
             }),
           ),
       ),
-      shareReplay(1),
     );
   }
 

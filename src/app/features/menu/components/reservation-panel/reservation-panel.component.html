@@ -116,7 +116,10 @@
         </section>
       } @else if (isManaging) {
         @defer (when isManaging) {
-          <app-reservation-management [timeZone]="client.timeZone ?? 'UTC'" />
+          <app-reservation-management
+            [timeZone]="client.timeZone ?? 'UTC'"
+            [confirmationCode]="confirmationCode"
+          />
         } @placeholder {
           <p role="status" aria-live="polite">
             {{ translationService.translate('loading') }}

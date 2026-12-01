@@ -27,6 +27,14 @@ if (configuredSupabaseUrl) {
 }
 const supabasePublishableKey =
   process.env.SUPABASE_PUBLISHABLE_KEY?.trim() ?? '';
+if (
+  process.env.ENVIRONMENT?.trim().toLowerCase() === 'production' &&
+  (!supabaseUrl || !supabasePublishableKey)
+) {
+  throw new Error(
+    'Production runtime requires SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY. Configure both before deploying.',
+  );
+}
 const enablePwaOffline =
   (process.env.PWA_OFFLINE_ENABLED?.trim().toLowerCase() ?? '') === 'true';
 const outputPath = join(

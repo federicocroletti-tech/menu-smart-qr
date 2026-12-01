@@ -6,6 +6,7 @@ import { TranslationService } from '../../core/services/translation.service';
 @Pipe({
   name: 'localizedText',
   standalone: true,
+  pure: false,
 })
 export class LocalizedTextPipe implements PipeTransform {
   constructor(private readonly translationService: TranslationService) {}
