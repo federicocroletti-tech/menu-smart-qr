@@ -62,6 +62,19 @@ describe('ReservationApiService', () => {
     httpTestingController.verify();
   });
 
+  it('queries the isolated demo endpoint', () => {
+    service.getDemoAvailability('2099-12-31', '20:00', 6).subscribe();
+    const request = httpTestingController.expectOne(
+      (candidate) => candidate.url === '/api/v1/demo/availability',
+    );
+    expect(request.request.method).toBe('GET');
+    expect(request.request.params.get('date')).toBe('2099-12-31');
+    expect(request.request.params.get('time')).toBe('20:00');
+    expect(request.request.params.get('partySize')).toBe('6');
+    request.flush({ available: true, tableSets: [] });
+    httpTestingController.verify();
+  });
+
   it('creates an idempotent hold for the selected allocation mode', () => {
     const holdRequest: ReservationHoldRequest = {
       date: '2099-12-31',

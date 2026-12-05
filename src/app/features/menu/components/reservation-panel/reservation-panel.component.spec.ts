@@ -56,6 +56,7 @@ const availableResponse: ReservationAvailability = {
 
 describe('ReservationPanelComponent', () => {
   const getAvailability = vi.fn<ReservationApiService['getAvailability']>();
+  const getDemoAvailability = vi.fn<ReservationApiService['getDemoAvailability']>();
   const createReservationHold =
     vi.fn<ReservationApiService['createReservationHold']>();
   const confirmReservation =
@@ -66,6 +67,8 @@ describe('ReservationPanelComponent', () => {
   beforeEach(async () => {
     getAvailability.mockReset();
     getAvailability.mockReturnValue(of(availableResponse));
+    getDemoAvailability.mockReset();
+    getDemoAvailability.mockReturnValue(of(availableResponse));
     createReservationHold.mockReset();
     createReservationHold.mockReturnValue(of({
       holdToken: 'hold-token-value-that-is-long-enough',
@@ -87,6 +90,7 @@ describe('ReservationPanelComponent', () => {
           provide: ReservationApiService,
           useValue: {
             getAvailability,
+            getDemoAvailability,
             createReservationHold,
             confirmReservation,
             releaseReservationHold,
@@ -199,6 +203,20 @@ describe('ReservationPanelComponent', () => {
     expect(confirmReservation).not.toHaveBeenCalled();
     expect(releaseReservationHold).not.toHaveBeenCalled();
     expect(component.isManaging).toBe(false);
+  });
+
+  it('uses the isolated demo endpoint only in preview mode', () => {
+    const component = createComponent();
+    component.client = client;
+    component.date = '2099-12-31';
+    component.time = '20:00';
+    component.demoAvailability = true;
+    component.availabilityPreviewOnly = true;
+    component.checkAvailability();
+    expect(getDemoAvailability).toHaveBeenCalledWith('2099-12-31', '20:00', 2);
+    expect(getAvailability).not.toHaveBeenCalled();
+    component.submitReservation();
+    expect(createReservationHold).not.toHaveBeenCalled();
   });
 
   it('creates a visible hold and confirms it after the guest accepts', () => {

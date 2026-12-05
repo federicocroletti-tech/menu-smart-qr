@@ -36,6 +36,7 @@ export class ReservationPanelComponent implements OnDestroy {
   @Input({ required: true }) client!: Client;
   @Input() onlineBookingEnabled = true;
   @Input() availabilityPreviewOnly = false;
+  @Input() demoAvailability = false;
   @Input() enableWhatsappFallback = true;
   @ViewChild('dialog') private dialogRef?: ElementRef<HTMLElement>;
   isOpen = false;
@@ -322,9 +323,10 @@ export class ReservationPanelComponent implements OnDestroy {
     this.availabilityErrorKey = '';
     this.isCheckingAvailability = true;
 
-    this.reservationApiService
-      .getAvailability(this.client.id, this.date, this.time, this.partySize)
-      .subscribe({
+    const availabilityRequest = this.demoAvailability && this.availabilityPreviewOnly
+      ? this.reservationApiService.getDemoAvailability(this.date, this.time, this.partySize)
+      : this.reservationApiService.getAvailability(this.client.id, this.date, this.time, this.partySize);
+    availabilityRequest.subscribe({
         next: (availability) => {
           this.ngZone.run(() => {
             if (requestId !== this.availabilityRequestId) {
@@ -344,7 +346,11 @@ export class ReservationPanelComponent implements OnDestroy {
             if (requestId !== this.availabilityRequestId) {
               return;
             }
-            if (error instanceof HttpErrorResponse && error.status === 404) {
+            if (
+              error instanceof HttpErrorResponse &&
+              error.status === 404 &&
+              !(this.demoAvailability && this.availabilityPreviewOnly)
+            ) {
               this.availabilityErrorKey = 'availabilityNotFound';
             } else {
               console.error('Failed to check reservation availability:', error);
