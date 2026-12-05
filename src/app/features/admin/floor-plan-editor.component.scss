@@ -1,0 +1,79 @@
+.floor-editor {
+  margin-top: 2rem;
+  padding-top: 1.5rem;
+  border-top: 1px solid #e5e7eb;
+}
+
+.floor-editor > form > fieldset {
+  border: 0;
+  padding: 0;
+}
+
+.area, .table-fields {
+  margin: 1rem 0;
+  padding: 1rem;
+  border: 1px solid #d1d5db;
+  border-radius: 0.6rem;
+}
+
+.fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 10rem), 1fr));
+  gap: 0.75rem;
+  margin-bottom: 0.75rem;
+}
+
+label {
+  display: grid;
+  gap: 0.35rem;
+  font-weight: 600;
+}
+
+input, select, button {
+  min-width: 0;
+  min-height: 2.75rem;
+  padding: 0.5rem;
+  border: 1px solid #9ca3af;
+  border-radius: 0.5rem;
+  color: inherit;
+  font: inherit;
+}
+
+button {
+  border-color: #c62828;
+  background: #c62828;
+  color: white;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+button.secondary { background: white; color: #1f2937; border-color: #9ca3af; }
+button:disabled { opacity: 0.65; cursor: wait; }
+input:focus-visible, select:focus-visible, button:focus-visible { outline: 3px solid #2563eb; outline-offset: 2px; }
+.check { display: flex; align-items: center; }
+.check input { min-height: 0; }
+.actions { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+.error { color: #b91c1c; }
+
+.preview {
+  position: relative;
+  width: 100%;
+  aspect-ratio: 1;
+  margin-top: 1rem;
+  overflow: hidden;
+  border: 1px solid #9ca3af;
+  background: #f8fafc;
+}
+
+.preview-table {
+  position: absolute;
+  display: grid;
+  place-items: center;
+  overflow: hidden;
+  border: 1px solid #1d4ed8;
+  background: #dbeafe;
+  font-size: 0.75rem;
+}
+
+.preview-table.round { border-radius: 50%; }
+.preview-table.inactive { opacity: 0.45; }

@@ -17,6 +17,7 @@ import {
 } from '../../core/services/admin-api.service';
 import type { ReservationStatus } from '../../core/services/reservation-api.service';
 import { AdminAuthService } from '../../core/services/admin-auth.service';
+import { FloorPlanEditorComponent } from './floor-plan-editor.component';
 
 interface ReservationEdit {
   status: ReservationStatus;
@@ -28,7 +29,7 @@ interface ReservationEdit {
 @Component({
   selector: 'app-admin-portal',
   standalone: true,
-  imports: [CommonModule, FormsModule],
+  imports: [CommonModule, FormsModule, FloorPlanEditorComponent],
   templateUrl: './admin-portal.component.html',
   styleUrl: './admin-portal.component.scss',
 })
@@ -177,6 +178,24 @@ export class AdminPortalComponent implements OnInit {
   async refreshReservations(): Promise<void> {
     this.offset = 0;
     await this.loadReservations();
+  }
+
+  async refreshFloorPlanTables(): Promise<void> {
+    if (!this.session || !this.selectedRestaurantId) return;
+    const restaurantId = this.selectedRestaurantId;
+    const token = this.session.access_token;
+    try {
+      const result = await firstValueFrom(this.adminApi.getTables(restaurantId, token));
+      if (restaurantId === this.selectedRestaurantId && this.session?.access_token === token) {
+        this.tables = result.tables;
+      }
+    } catch (error: unknown) {
+      if (restaurantId === this.selectedRestaurantId && this.session?.access_token === token) {
+        this.errorMessage = this.apiErrorMessage(error, 'Non è stato possibile aggiornare i tavoli.');
+      }
+    } finally {
+      this.changeDetector.markForCheck();
+    }
   }
 
   async previousPage(): Promise<void> {

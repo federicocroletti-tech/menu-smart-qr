@@ -210,14 +210,47 @@ Le tabelle attuali sono dimostrative e non descrivono una sala reale. Bar Milano
 e The Corner Pub non hanno ancora una configurazione di prenotazione equivalente.
 
 Il backoffice include l'editor JSON dei contenuti, pubblicazione delle revisioni,
-QR del locale, gestione operatori e prenotazioni. Non include ancora editor
-guidati per menu, orari, tavoli, regole o documenti. Per il piano multi-ristorante, i limiti attuali e la
+QR del locale, gestione operatori e prenotazioni e l'editor aree e tavoli. Non
+include ancora editor guidati per menu, orari, regole o documenti. Per il piano multi-ristorante, i limiti attuali e la
 gestione prudente degli ambienti, vedere
 [il piano operativo SaaS multi-tenant](./docs/saas-multitenant-rollout.md).
 La pagina di accesso del backoffice è disponibile su `/admin` per le membership
 già provisionate; staff consulta le prenotazioni, owner/admin possono gestirle
 e modificare i contenuti. La configurazione Supabase del sito statico e il deploy
 devono essere completati prima di verificare il flusso su un ambiente remoto.
+
+### Editor admin aree e tavoli
+
+Applicare la migrazione `011_floor_plan_management.sql` secondo la procedura di
+rilascio, dopo le precedenti: aggiunge permessi RLS owner/admin per inserire e
+aggiornare aree e tavoli, senza concedere DELETE. Non eseguire indiscriminatamente
+migrazioni demo su ambienti non predisposti. Accedere a `/admin` con una
+membership owner/admin e selezionare il ristorante: si possono aggiungere aree
+e tavoli, modificare nomi, forma, posizione, dimensioni, rotazione, capienze,
+stato attivo, prenotabilità e combinabilità. L'anteprima è indicativa.
+
+Le coordinate e le dimensioni sono frazioni dell'area tra 0 e 1, con al massimo
+cinque decimali; le dimensioni devono essere positive e il rettangolo non
+ruotato deve rientrare nell'area. La rotazione è intera tra 0 e 359 gradi e può
+portare il tavolo oltre il bordo. I coperti sono interi tra 1 e 100, con minimo
+≤ standard ≤ massimo. I nomi, massimo 100 caratteri, sono univoci per ristorante
+(aree) o per area (tavoli); uno scambio di nomi può richiedere un nome
+intermedio. Limiti: 100 aree, 200 tavoli per area e 500 tavoli complessivi.
+
+I tavoli esistenti non vengono cancellati né spostati tra aree: disattivarli se
+necessario. Prenotazioni, assegnazioni, blocchi, caratteristiche e combinazioni
+sono preservati; verificare le prenotazioni prima di modificare capienze o
+disponibilità. Caratteristiche e combinazioni non sono modificabili da questo
+editor. Il salvataggio non abilita il booking né cambia regole o documenti
+legali. Cambio ristorante e ricaricamento scartano le modifiche locali.
+
+Le API autenticate `GET` e `PUT`
+`/api/v1/admin/restaurants/{restaurantId}/floor-plan` sono riservate ai gestori
+del tenant; gli altri ricevono `404`. Il GET restituisce `{ version, areas }`,
+usato come body del PUT: i nuovi elementi omettono `id`, quelli esistenti lo
+conservano e quelli omessi non vengono eliminati. Il salvataggio è transazionale;
+una versione obsoleta o un nome già presente causa `409`. In caso di conflitto,
+ricaricare, controllare e reinserire le modifiche non salvate.
 
 Il pannello cliente consente di recuperare una prenotazione con il codice di
 conferma e, se ancora cancellabile, di richiederne la cancellazione. Durante la

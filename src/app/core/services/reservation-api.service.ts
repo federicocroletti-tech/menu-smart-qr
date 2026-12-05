@@ -38,6 +38,7 @@ export interface FloorPlanTable {
   rotation: number;
   minCapacity: number;
   maxCapacity: number;
+  status?: 'available' | 'held' | 'occupied' | 'blocked' | 'closed' | 'not_bookable' | 'unsuitable';
   tableSetId: string | null;
 }
 

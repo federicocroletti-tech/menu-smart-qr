@@ -118,4 +118,20 @@ describe('AdminApiService', () => {
     });
     httpTestingController.verify();
   });
+
+  it('loads and saves the floor plan with the tenant and bearer token', () => {
+    const plan = { version: 'a'.repeat(64), areas: [] };
+    service.getFloorPlan('restaurant one', 'token').subscribe((response) => expect(response).toEqual(plan));
+    const get = httpTestingController.expectOne('https://api.example.test/api/v1/admin/restaurants/restaurant%20one/floor-plan');
+    expect(get.request.method).toBe('GET');
+    expect(get.request.headers.get('Authorization')).toBe('Bearer token');
+    get.flush(plan);
+    service.saveFloorPlan('restaurant one', plan, 'token').subscribe();
+    const put = httpTestingController.expectOne('https://api.example.test/api/v1/admin/restaurants/restaurant%20one/floor-plan');
+    expect(put.request.method).toBe('PUT');
+    expect(put.request.headers.get('Authorization')).toBe('Bearer token');
+    expect(put.request.body).toEqual(plan);
+    put.flush(plan);
+    httpTestingController.verify();
+  });
 });

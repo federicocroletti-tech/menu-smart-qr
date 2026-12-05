@@ -67,7 +67,7 @@ const transitions: Record<ReservationStatus, readonly ReservationStatus[]> = {
   expired: [],
 };
 
-function isActiveOccupancy(occupancy: Occupancy, now: Date): boolean {
+export function isActiveOccupancy(occupancy: Occupancy, now: Date): boolean {
   if (occupancy.status === "blocked") {
     return true;
   }
@@ -88,7 +88,7 @@ function isActiveOccupancy(occupancy: Occupancy, now: Date): boolean {
   return true;
 }
 
-function overlaps(
+export function overlaps(
   firstStart: Date,
   firstEnd: Date,
   secondStart: Date,

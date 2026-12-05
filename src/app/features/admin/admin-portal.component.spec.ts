@@ -33,6 +33,7 @@ describe('AdminPortalComponent', () => {
           getReservations: () => of({ reservations: [], hasMore: false }),
           getTables: () => of({ tables: [] }),
           getAvailabilityExceptions: () => of({ exceptions: [] }),
+          getFloorPlan: () => of({ version: 'a'.repeat(64), areas: [] }),
         } },
       ],
     }).compileComponents();
@@ -60,6 +61,25 @@ describe('AdminPortalComponent', () => {
     input.dispatchEvent(event);
     expect(component.isChecked(event)).toBe(true);
     expect(component.isChecked(new Event('change'))).toBe(false);
+  });
+
+  it('shows the floor plan editor only to owner or admin', async () => {
+    const fixture = await editorFixture(() => of(content));
+    const component = fixture.componentInstance;
+    component.selectedRestaurantId = 'tenant-a';
+    component.restaurants[0].role = 'staff';
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-floor-plan-editor')).toBeNull();
+    component.restaurants = component.restaurants.map((item) =>
+      item.restaurantId === 'tenant-a' ? { ...item, role: 'admin' } : item);
+    expect(component.session).toBeTruthy();
+    expect(component.canManageSelectedRestaurant).toBe(true);
+    fixture.changeDetectorRef.markForCheck();
+    fixture.detectChanges();
+    await fixture.whenStable();
+    expect(fixture.nativeElement.querySelector('app-floor-plan-editor')).not.toBeNull();
   });
 
   it('does not replace the selected tenant editor with a late response from another restaurant', async () => {

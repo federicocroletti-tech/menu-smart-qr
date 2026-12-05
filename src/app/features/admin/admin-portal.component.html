@@ -117,6 +117,11 @@
         }
 
         @if (canManageSelectedRestaurant) {
+          <app-floor-plan-editor
+            [restaurantId]="selectedRestaurantId"
+            [accessToken]="session.access_token"
+            (saved)="refreshFloorPlanTables()"
+          />
           @if (tenantEditorErrorMessage) {
             <p class="notice notice--error" role="alert">{{ tenantEditorErrorMessage }}</p>
             <button type="button" [disabled]="isSaving" (click)="selectRestaurant()">Riprova</button>

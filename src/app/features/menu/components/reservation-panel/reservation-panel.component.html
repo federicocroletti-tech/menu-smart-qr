@@ -113,6 +113,13 @@
               {{ translationService.translate(availabilityErrorKey) }}
             </p>
           }
+          @if (availability?.floorPlan?.tables?.length) {
+            <app-floor-plan
+              [floorPlan]="availability!.floorPlan!"
+              [tableSets]="availability!.tableSets"
+              [readOnly]="true"
+            />
+          }
         </section>
       } @else if (isManaging) {
         @defer (when isManaging) {
@@ -249,6 +256,14 @@
           </p>
         }
 
+        @if (availability && !availability.available && availability.floorPlan?.tables?.length) {
+          <app-floor-plan
+            [floorPlan]="availability.floorPlan!"
+            [tableSets]="availability.tableSets"
+            [readOnly]="true"
+          />
+        }
+
         @if (availability?.available && availability.tableSets.length) {
           <fieldset class="table-assignment">
             <legend>{{ translationService.translate('tableAssignment') }}</legend>
@@ -275,6 +290,7 @@
                 <p class="floor-plan-hint">{{ translationService.translate('floorPlanHint') }}</p>
                 <app-floor-plan
                   [floorPlan]="availability.floorPlan"
+                  [tableSets]="availability.tableSets"
                   [selectedTableSetId]="selectedTableSetId"
                   (tableSetSelected)="selectedTableSetId = $event"
                 />

@@ -513,6 +513,81 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
     expect(JSON.stringify(body.floorPlan)).not.toMatch(/guest|phone|email/i);
   });
 
+  it("reports table restrictions and permits only complete available combinations", async () => {
+    const combinationId = randomUUID();
+    const blockId = randomUUID();
+    const closureId = randomUUID();
+    await pool.query(
+      `INSERT INTO table_combinations (id, dining_area_id, name)
+       SELECT $1, dining_area_id, 'Test pair' FROM restaurant_tables WHERE id = $2`,
+      [combinationId, rlsTableId],
+    );
+    await pool.query(
+      `INSERT INTO table_combination_members (combination_id, table_id)
+       VALUES ($1, $2), ($1, $3)`,
+      [combinationId, rlsTableId, rlsSecondTableId],
+    );
+    await pool.query(
+      "UPDATE availability_rules SET maximum_party_size = 5 WHERE restaurant_id = $1",
+      [restaurantId],
+    );
+    const availability = async (partySize: number) => {
+      const response = await fetch(
+        `${baseUrl}/api/v1/restaurants/${restaurantId}/availability?date=${reservationDate}&time=12%3A00&partySize=${partySize}`,
+      );
+      expect(response.status).toBe(200);
+      return response.json();
+    };
+    try {
+      let body = await availability(5);
+      expect(body.tableSets).toEqual([
+        expect.objectContaining({ id: combinationId, tableIds: expect.arrayContaining([rlsTableId, rlsSecondTableId]) }),
+      ]);
+      expect(body.floorPlan.tables).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: rlsTableId, status: "available", tableSetId: null }),
+        expect.objectContaining({ id: rlsSecondTableId, status: "available", tableSetId: null }),
+      ]));
+
+      await pool.query(
+        `INSERT INTO table_blocks (id, table_id, starts_at, ends_at, reason, created_by)
+         VALUES ($1, $2, ($3::date + time '12:00') AT TIME ZONE 'Europe/Rome',
+                 ($3::date + time '13:00') AT TIME ZONE 'Europe/Rome', 'test', 'test')`,
+        [blockId, rlsTableId, reservationDate],
+      );
+      body = await availability(5);
+      expect(body.available).toBe(false);
+      expect(body.floorPlan.tables).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: rlsTableId, status: "blocked" }),
+        expect.objectContaining({ id: rlsSecondTableId, status: "unsuitable" }),
+      ]));
+      await pool.query("DELETE FROM table_blocks WHERE id = $1", [blockId]);
+
+      await pool.query(
+        `INSERT INTO closures (id, restaurant_id, table_id, starts_at, ends_at, reason)
+         VALUES ($1, $2, $3, ($4::date + time '12:00') AT TIME ZONE 'Europe/Rome',
+                 ($4::date + time '13:00') AT TIME ZONE 'Europe/Rome', 'test')`,
+        [closureId, restaurantId, rlsTableId, reservationDate],
+      );
+      body = await availability(2);
+      expect(body.floorPlan.tables).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: rlsTableId, status: "closed" }),
+      ]));
+      await pool.query("DELETE FROM closures WHERE id = $1", [closureId]);
+      await pool.query("UPDATE restaurant_tables SET online_bookable = false WHERE id = $1", [rlsTableId]);
+      body = await availability(2);
+      expect(body.floorPlan.tables).toEqual(expect.arrayContaining([
+        expect.objectContaining({ id: rlsTableId, status: "not_bookable" }),
+      ]));
+      expect(body.tableSets.every((set: { tableIds: string[] }) => !set.tableIds.includes(rlsTableId))).toBe(true);
+    } finally {
+      await pool.query("DELETE FROM table_blocks WHERE id = $1", [blockId]);
+      await pool.query("DELETE FROM closures WHERE id = $1", [closureId]);
+      await pool.query("UPDATE restaurant_tables SET online_bookable = true WHERE id = $1", [rlsTableId]);
+      await pool.query("DELETE FROM table_combinations WHERE id = $1", [combinationId]);
+      await pool.query("UPDATE availability_rules SET maximum_party_size = 4 WHERE restaurant_id = $1", [restaurantId]);
+    }
+  });
+
   it("allows availability-only preview while booking is disabled and rejects writes", async () => {
     await pool.query(
       "UPDATE availability_rules SET online_booking_enabled = false WHERE restaurant_id = $1",
