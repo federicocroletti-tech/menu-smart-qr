@@ -251,7 +251,7 @@
                             <input
                               type="checkbox"
                               [checked]="edit.tableIds.includes(table.id)"
-                              (change)="edit.tableIds = toggleTable(edit.tableIds, table.id, $any($event.target).checked)"
+                              (change)="edit.tableIds = toggleTable(edit.tableIds, table.id, isChecked($event))"
                             />
                             {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
                           </label>
@@ -337,7 +337,7 @@
                       type="checkbox"
                       [name]="'manualTable-' + table.id"
                       [checked]="manualReservation.tableIds.includes(table.id)"
-                      (change)="manualReservation.tableIds = toggleTable(manualReservation.tableIds, table.id, $any($event.target).checked)"
+                      (change)="manualReservation.tableIds = toggleTable(manualReservation.tableIds, table.id, isChecked($event))"
                     />
                     {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
                   </label>

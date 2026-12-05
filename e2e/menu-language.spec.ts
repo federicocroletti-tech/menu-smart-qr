@@ -24,6 +24,35 @@ test("language popover is styled, keyboard operable and does not overflow on sma
   expect(overflows).toBe(false);
 });
 
+test("recommended carousel is a focusable list that scrolls with the keyboard on mobile", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await serveRestaurant(page);
+  await page.goto("/");
+  const carousel = page.getByRole("list", { name: /consigliat/i });
+  await expect(carousel).toBeVisible();
+  const items = carousel.getByRole("listitem");
+  expect(await items.count()).toBeGreaterThan(1);
+  const box = await carousel.boundingBox();
+  expect(box!.height).toBeLessThan(700);
+  expect(
+    await page.evaluate(
+      () => document.documentElement.scrollWidth > window.innerWidth,
+    ),
+  ).toBe(false);
+  const scrollable = await carousel.evaluate(
+    (el) => el.scrollWidth > el.clientWidth,
+  );
+  if (scrollable) {
+    await carousel.focus();
+    await page.keyboard.press("ArrowRight");
+    await expect
+      .poll(() => carousel.evaluate((el) => el.scrollLeft))
+      .toBeGreaterThan(0);
+  }
+});
+
 test("changing language updates menu content and keeps the selection after reload", async ({
   page,
 }) => {

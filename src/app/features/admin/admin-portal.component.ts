@@ -228,6 +228,10 @@ export class AdminPortalComponent implements OnInit {
   }
 
   /** Returns a new selection with the table toggled, ordered like the table list. */
+  isChecked(event: Event): boolean {
+    return event.target instanceof HTMLInputElement && event.target.checked;
+  }
+
   toggleTable(tableIds: readonly string[], tableId: string, selected: boolean): string[] {
     const selection = new Set(tableIds);
     if (selected) {

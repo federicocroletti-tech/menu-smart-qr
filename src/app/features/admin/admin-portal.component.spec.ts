@@ -46,6 +46,22 @@ describe('AdminPortalComponent', () => {
     return fixture;
   }
 
+  it('keeps table selection in table order when checkboxes are toggled', async () => {
+    const fixture = await editorFixture(() => of(content));
+    const component = fixture.componentInstance;
+    component.tables = [{ id: 't1' }, { id: 't2' }, { id: 't3' }] as typeof component.tables;
+
+    expect(component.toggleTable(['t3'], 't1', true)).toEqual(['t1', 't3']);
+    expect(component.toggleTable(['t1', 't3'], 't1', false)).toEqual(['t3']);
+    const input = document.createElement('input');
+    input.type = 'checkbox';
+    input.checked = true;
+    const event = new Event('change');
+    input.dispatchEvent(event);
+    expect(component.isChecked(event)).toBe(true);
+    expect(component.isChecked(new Event('change'))).toBe(false);
+  });
+
   it('does not replace the selected tenant editor with a late response from another restaurant', async () => {
     const pending = new Subject<EditableTenantContent>();
     const getContent = vi.fn<AdminApiService['getEditableContent']>()
