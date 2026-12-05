@@ -1,0 +1,56 @@
+@for (area of floorPlan.areas; track area.id) {
+  <figure class="floor-plan">
+    <figcaption>{{ area.name }}</figcaption>
+    <svg
+      class="floor-plan-canvas"
+      [attr.viewBox]="'0 0 ' + viewSize + ' ' + viewSize"
+      role="group"
+      [attr.aria-label]="area.name"
+    >
+      <rect class="floor-plan-room" x="0.5" y="0.5" [attr.width]="viewSize - 1" [attr.height]="viewSize - 1" rx="2" />
+      @for (table of tablesOf(area.id); track table.id) {
+        <g
+          class="floor-plan-table"
+          [class.is-available]="isSelectable(table)"
+          [class.is-selected]="isSelected(table)"
+          [class.is-unavailable]="!isSelectable(table)"
+          [attr.transform]="transform(table)"
+          [attr.role]="isSelectable(table) ? 'button' : 'img'"
+          [attr.tabindex]="isSelectable(table) ? 0 : null"
+          [attr.aria-pressed]="isSelectable(table) ? isSelected(table) : null"
+          [attr.aria-label]="ariaLabel(table)"
+          (click)="select(table)"
+          (keydown)="onKeydown($event, table)"
+        >
+          @if (table.shape === 'round') {
+            <ellipse
+              [attr.cx]="(table.x + table.width / 2) * viewSize"
+              [attr.cy]="(table.y + table.height / 2) * viewSize"
+              [attr.rx]="(table.width / 2) * viewSize"
+              [attr.ry]="(table.height / 2) * viewSize"
+            />
+          } @else {
+            <rect
+              [attr.x]="table.x * viewSize"
+              [attr.y]="table.y * viewSize"
+              [attr.width]="table.width * viewSize"
+              [attr.height]="table.height * viewSize"
+              rx="1.5"
+            />
+          }
+          <text
+            [attr.x]="(table.x + table.width / 2) * viewSize"
+            [attr.y]="(table.y + table.height / 2) * viewSize"
+            text-anchor="middle"
+            dominant-baseline="central"
+          >{{ table.name }}</text>
+        </g>
+      }
+    </svg>
+  </figure>
+}
+<ul class="floor-plan-legend" aria-hidden="true">
+  <li><span class="swatch available"></span>{{ translationService.translate('floorTableAvailable') }}</li>
+  <li><span class="swatch selected"></span>{{ translationService.translate('floorTableSelected') }}</li>
+  <li><span class="swatch unavailable"></span>{{ translationService.translate('floorTableUnavailable') }}</li>
+</ul>

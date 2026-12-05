@@ -1,0 +1,125 @@
+:host {
+  display: block;
+}
+
+.floor-plan {
+  margin: 0 0 0.75rem;
+}
+
+figcaption {
+  font-weight: 700;
+  margin-bottom: 0.35rem;
+}
+
+.floor-plan-canvas {
+  display: block;
+  width: 100%;
+  max-width: 28rem;
+  aspect-ratio: 1;
+  background: var(--color-surface, #fff);
+  border-radius: var(--radius-card, 1rem);
+}
+
+.floor-plan-room {
+  fill: none;
+  stroke: var(--color-border, #cbd5e1);
+  stroke-width: 0.6;
+}
+
+.floor-plan-table {
+  rect,
+  ellipse {
+    stroke-width: 0.6;
+  }
+
+  text {
+    font-size: 4px;
+    font-weight: 700;
+    pointer-events: none;
+    fill: var(--color-text, #212121);
+  }
+
+  &.is-available {
+    cursor: pointer;
+
+    rect,
+    ellipse {
+      fill: var(--color-chip-background, #f3f4f6);
+      stroke: var(--color-accent-text, #c62828);
+    }
+  }
+
+  &.is-available:hover rect,
+  &.is-available:hover ellipse {
+    stroke-width: 1.2;
+  }
+
+  &.is-available:focus-visible {
+    outline: none;
+
+    rect,
+    ellipse {
+      stroke-width: 1.6;
+      stroke-dasharray: 2 1;
+    }
+  }
+
+  &.is-selected {
+    rect,
+    ellipse {
+      fill: var(--color-primary, #c62828);
+      stroke: var(--color-primary, #c62828);
+    }
+
+    text {
+      fill: var(--color-on-primary, #fff);
+    }
+  }
+
+  &.is-unavailable {
+    rect,
+    ellipse {
+      fill: none;
+      stroke: var(--color-muted, #6b7280);
+      stroke-dasharray: 1.5 1.5;
+    }
+
+    text {
+      fill: var(--color-muted, #6b7280);
+    }
+  }
+}
+
+.floor-plan-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.35rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--color-muted, #4b5563);
+}
+
+.floor-plan-legend li {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+}
+
+.swatch {
+  width: 0.9rem;
+  height: 0.9rem;
+  border: 2px solid var(--color-accent-text, #c62828);
+  border-radius: 0.2rem;
+  background: var(--color-chip-background, #f3f4f6);
+
+  &.selected {
+    background: var(--color-primary, #c62828);
+  }
+
+  &.unavailable {
+    background: none;
+    border: 2px dashed var(--color-muted, #6b7280);
+  }
+}

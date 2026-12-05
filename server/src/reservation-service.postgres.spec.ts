@@ -498,6 +498,21 @@ describe.skipIf(!databaseUrl)("reservation PostgreSQL integration", () => {
     )).rejects.toMatchObject({ statusCode: 409 });
   });
 
+  it("returns floor plan geometry with selectable single tables and no guest data", async () => {
+    const response = await fetch(
+      `${baseUrl}/api/v1/restaurants/${restaurantId}/availability?date=${reservationDate}&time=12%3A00&partySize=2`,
+    );
+    expect(response.status).toBe(200);
+    const body = await response.json();
+    expect(body.floorPlan.tables.map((table: { name: string }) => table.name)).toEqual(
+      expect.arrayContaining(["T1", "T2"]),
+    );
+    const t1 = body.floorPlan.tables.find((table: { name: string }) => table.name === "T1");
+    expect(t1).toMatchObject({ shape: "square", x: 0.1, y: 0.1, width: 0.2, height: 0.2 });
+    expect(t1.tableSetId).toEqual(expect.any(String));
+    expect(JSON.stringify(body.floorPlan)).not.toMatch(/guest|phone|email/i);
+  });
+
   it("allows availability-only preview while booking is disabled and rejects writes", async () => {
     await pool.query(
       "UPDATE availability_rules SET online_booking_enabled = false WHERE restaurant_id = $1",

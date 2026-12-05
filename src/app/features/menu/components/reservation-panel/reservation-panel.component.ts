@@ -21,13 +21,14 @@ import { TranslationService } from '../../../../core/services/translation.servic
 import { isFutureReservationDateTime } from '../../../../core/utils/reservation-time.util';
 import { createWhatsAppUrl } from '../../../../core/utils/whatsapp.util';
 import { ReservationManagementComponent } from './reservation-management.component';
+import { FloorPlanComponent } from '../floor-plan/floor-plan.component';
 
 type ReservationAllocationMode = 'guest_selected' | 'restaurant_assigned';
 
 @Component({
   selector: 'app-reservation-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReservationManagementComponent],
+  imports: [CommonModule, FormsModule, ReservationManagementComponent, FloorPlanComponent],
   templateUrl: './reservation-panel.component.html',
   styleUrl: './reservation-panel.component.scss',
 })

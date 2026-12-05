@@ -26,6 +26,26 @@ export interface AvailableTableSet {
   maxCapacity: number;
 }
 
+export interface FloorPlanTable {
+  id: string;
+  name: string;
+  areaId: string;
+  shape: 'rectangular' | 'square' | 'round';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  minCapacity: number;
+  maxCapacity: number;
+  tableSetId: string | null;
+}
+
+export interface FloorPlan {
+  areas: { id: string; name: string }[];
+  tables: FloorPlanTable[];
+}
+
 export interface ReservationAvailability {
   date: string;
   time: string;
@@ -33,6 +53,7 @@ export interface ReservationAvailability {
   durationMinutes: number;
   available: boolean;
   tableSets: AvailableTableSet[];
+  floorPlan?: FloorPlan;
 }
 
 export interface ReservationHoldRequest {

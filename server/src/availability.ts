@@ -28,6 +28,14 @@ interface TableRow extends QueryResultRow {
   standard_capacity: number;
   max_capacity: number;
   online_bookable: boolean;
+  dining_area_id: string;
+  area_name: string;
+  shape: FloorPlanTable["shape"];
+  x: string;
+  y: string;
+  width: string;
+  height: string;
+  rotation: number;
 }
 
 interface OccupancyRow extends QueryResultRow {
@@ -78,9 +86,31 @@ export interface ReservationLegalConfiguration {
   legalDocumentsConfigured: boolean;
 }
 
+export interface FloorPlanTable {
+  id: string;
+  name: string;
+  areaId: string;
+  shape: "rectangular" | "square" | "round";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  minCapacity: number;
+  maxCapacity: number;
+  /** Id of the single-table set selecting this table, or null if it cannot be booked alone now. */
+  tableSetId: string | null;
+}
+
+export interface FloorPlan {
+  areas: { id: string; name: string }[];
+  tables: FloorPlanTable[];
+}
+
 export interface AvailabilityResult {
   timing: ReservationTiming;
   tableSets: AvailableTableSet[];
+  floorPlan: FloorPlan;
 }
 
 export interface FindAvailabilityOptions {
@@ -318,7 +348,15 @@ export async function findAvailability(
             t.min_capacity,
             t.standard_capacity,
             t.max_capacity,
-            t.online_bookable
+            t.online_bookable,
+            t.dining_area_id,
+            a.name AS area_name,
+            t.shape,
+            t.x,
+            t.y,
+            t.width,
+            t.height,
+            t.rotation
      FROM restaurant_tables t
      JOIN dining_areas a ON a.id = t.dining_area_id
      WHERE a.restaurant_id = $1
@@ -342,7 +380,7 @@ export async function findAvailability(
 
   const tableIds = tablesResult.rows.map((table) => table.id);
   if (tableIds.length === 0) {
-    return { timing, tableSets: [] };
+    return { timing, tableSets: [], floorPlan: { areas: [], tables: [] } };
   }
 
   const [occupanciesResult, combinationsResult] = await Promise.all([
@@ -418,21 +456,50 @@ export async function findAvailability(
     tablesResult.rows.map((table) => [table.id, table.name]),
   );
 
+  const tableSets = findAvailableTableSets(
+    tables,
+    combinations,
+    occupancies,
+    request.partySize,
+    timing.startsAt,
+    timing.endsAt,
+    now,
+  ).map((tableSet) => ({
+    ...tableSet,
+    tableNames: tableSet.tableIds.map(
+      (tableId) => tableNames.get(tableId) ?? tableId,
+    ),
+  }));
+  const singleTableSets = new Map(
+    tableSets
+      .filter((tableSet) => tableSet.tableIds.length === 1)
+      .map((tableSet) => [tableSet.tableIds[0], tableSet.id]),
+  );
+  const areas = new Map<string, string>();
+  const floorTables = tablesResult.rows.map((table): FloorPlanTable => {
+    areas.set(table.dining_area_id, table.area_name);
+    return {
+      id: table.id,
+      name: table.name,
+      areaId: table.dining_area_id,
+      shape: table.shape,
+      x: Number(table.x),
+      y: Number(table.y),
+      width: Number(table.width),
+      height: Number(table.height),
+      rotation: table.rotation,
+      minCapacity: table.min_capacity,
+      maxCapacity: table.max_capacity,
+      tableSetId: singleTableSets.get(table.id) ?? null,
+    };
+  });
+
   return {
     timing,
-    tableSets: findAvailableTableSets(
-      tables,
-      combinations,
-      occupancies,
-      request.partySize,
-      timing.startsAt,
-      timing.endsAt,
-      now,
-    ).map((tableSet) => ({
-      ...tableSet,
-      tableNames: tableSet.tableIds.map(
-        (tableId) => tableNames.get(tableId) ?? tableId,
-      ),
-    })),
+    tableSets,
+    floorPlan: {
+      areas: [...areas].map(([id, name]) => ({ id, name })),
+      tables: floorTables,
+    },
   };
 }

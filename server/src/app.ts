@@ -1258,6 +1258,7 @@ export function createApp(
         durationMinutes: result.timing.durationMinutes,
         available: result.tableSets.length > 0,
         tableSets: result.tableSets,
+        floorPlan: result.floorPlan,
       });
     }),
   );

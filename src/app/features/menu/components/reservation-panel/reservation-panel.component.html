@@ -271,6 +271,14 @@
               {{ translationService.translate('guestSelectedTable') }}
             </label>
             @if (allocationMode === 'guest_selected') {
+              @if (availability.floorPlan && availability.floorPlan.tables.length) {
+                <p class="floor-plan-hint">{{ translationService.translate('floorPlanHint') }}</p>
+                <app-floor-plan
+                  [floorPlan]="availability.floorPlan"
+                  [selectedTableSetId]="selectedTableSetId"
+                  (tableSetSelected)="selectedTableSetId = $event"
+                />
+              }
               <label class="table-select-label">
                 {{ translationService.translate('reservationTables') }}
                 <select [(ngModel)]="selectedTableSetId" name="selectedTableSetId">

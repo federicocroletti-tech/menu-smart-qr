@@ -154,3 +154,102 @@ test("guest books, retrieves and cancels the confirmed reservation", async ({
   expect(cancelled).toBe(true);
   expect(errors).toEqual([]);
 });
+
+test("guest picks a table from the floor plan and the hold uses that table", async ({
+  page,
+}) => {
+  const errors: string[] = [];
+  page.on("pageerror", (error) => errors.push(error.message));
+  await serveRestaurant(page);
+  const set = (id: string, name: string) => ({
+    id: `set-${id}`,
+    tableIds: [id],
+    tableNames: [name],
+    minCapacity: 1,
+    standardCapacity: 2,
+    maxCapacity: 4,
+  });
+  const table = (id: string, name: string, x: number, setId: string | null) => ({
+    id,
+    name,
+    areaId: "area-1",
+    shape: "square",
+    x,
+    y: 0.2,
+    width: 0.2,
+    height: 0.2,
+    rotation: 0,
+    minCapacity: 1,
+    maxCapacity: 4,
+    tableSetId: setId,
+  });
+  let holdBody: unknown;
+  await page.route("https://api.e2e.test/api/v1/**", async (route) => {
+    const url = new URL(route.request().url());
+    if (url.pathname.endsWith("/availability")) {
+      await route.fulfill({
+        json: {
+          date: "2099-12-31",
+          time: "20:00",
+          partySize: 2,
+          durationMinutes: 120,
+          available: true,
+          tableSets: [set("t1", "T1"), set("t2", "T2")],
+          floorPlan: {
+            areas: [{ id: "area-1", name: "Sala" }],
+            tables: [
+              table("t1", "T1", 0.1, "set-t1"),
+              table("t2", "T2", 0.4, "set-t2"),
+              table("t3", "T3", 0.7, null),
+            ],
+          },
+        },
+      });
+    } else if (url.pathname.endsWith("/reservation-holds")) {
+      holdBody = route.request().postDataJSON();
+      await route.fulfill({
+        json: {
+          holdToken: "test-hold",
+          expiresAt: new Date(Date.now() + 300_000).toISOString(),
+          tableIds: ["t2"],
+          tableNames: ["T2"],
+        },
+      });
+    } else {
+      await route.fallback();
+    }
+  });
+  await page.goto("/");
+  await page
+    .getByRole("button", { name: "Prenota un tavolo", exact: true })
+    .click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Data", { exact: true }).fill("2099-12-31");
+  await dialog.getByLabel("Ora", { exact: true }).fill("20:00");
+  await dialog
+    .getByRole("button", { name: "Verifica disponibilità", exact: true })
+    .click();
+  await dialog.getByLabel("Scelgo il tavolo").check();
+  await expect(dialog.getByRole("img", { name: /^T3,/ })).toBeVisible();
+  const t2 = dialog.getByRole("button", { name: /^T2,/ });
+  await t2.focus();
+  await page.keyboard.press("Enter");
+  await expect(t2).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.getByRole("button", { name: /^T1,/ })).toHaveAttribute(
+    "aria-pressed",
+    "false",
+  );
+  await dialog.getByLabel("Nome", { exact: true }).fill("Ospite Test");
+  await dialog.getByLabel("Telefono", { exact: true }).fill("+390000000000");
+  await dialog.getByRole("checkbox", { name: "Accetto i termini" }).check();
+  await dialog.getByRole("checkbox", { name: "Ho letto" }).check();
+  await dialog
+    .getByRole("button", { name: "Continua con la prenotazione online" })
+    .click();
+  await expect(dialog.getByText("T2", { exact: false }).first()).toBeVisible();
+  expect(holdBody).toMatchObject({
+    allocationMode: "guest_selected",
+    tableIds: ["t2"],
+  });
+  expect(errors).toEqual([]);
+});
