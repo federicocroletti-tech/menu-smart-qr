@@ -32,8 +32,8 @@ test("demo preview checks and selects simulated tables without sending personal 
   await dialog.getByRole("button", { name: /^T2,/ }).click();
   await dialog.getByRole("group", { name: "Scegli una combinazione di tavoli" })
     .getByRole("button", { name: /T1, T2/ }).click();
-  await expect(dialog.getByRole("button", { name: /^T1,/ })).toHaveAttribute("aria-pressed", "true");
-  await expect(dialog.getByRole("button", { name: /^T2,/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.locator("svg").getByRole("button", { name: /^T1,/ })).toHaveAttribute("aria-pressed", "true");
+  await expect(dialog.locator("svg").getByRole("button", { name: /^T2,/ })).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByLabel("Nome", { exact: true })).toHaveCount(0);
   await expect(dialog.getByLabel("Telefono", { exact: true })).toHaveCount(0);
   await expect(dialog.getByRole("button", { name: /prenotazione online/i })).toHaveCount(0);
