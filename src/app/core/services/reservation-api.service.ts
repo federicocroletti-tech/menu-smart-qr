@@ -122,14 +122,36 @@ export class ReservationApiService {
     time: string,
     partySize: number,
   ): Observable<ReservationAvailability> {
+    return this.queryAvailability(
+      `${this.runtimeConfig.apiV1BaseUrl}/restaurants/${encodeURIComponent(restaurantId)}/availability`,
+      date, time, partySize,
+    );
+  }
+
+  getDemoAvailability(
+    date: string,
+    time: string,
+    partySize: number,
+  ): Observable<ReservationAvailability> {
+    return this.queryAvailability(
+      `${this.runtimeConfig.apiV1BaseUrl}/demo/availability`,
+      date, time, partySize,
+    );
+  }
+
+  private queryAvailability(
+    url: string,
+    date: string,
+    time: string,
+    partySize: number,
+  ): Observable<ReservationAvailability> {
     const params = new HttpParams()
       .set('date', date)
       .set('time', time)
       .set('partySize', partySize);
 
     return this.http.get<ReservationAvailability>(
-      `${this.runtimeConfig.apiV1BaseUrl}/restaurants/${encodeURIComponent(restaurantId)}/availability`,
-      { params },
+      url, { params },
     ).pipe(timeout(ReservationApiService.requestTimeoutMs));
   }
 

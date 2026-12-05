@@ -20,6 +20,7 @@ import {
   type AvailabilityRequest,
 } from "./availability";
 import { isReservationAvailabilityPreviewEnabled } from "./reservation-availability-preview";
+import { demoAvailability } from "./demo-availability";
 import {
   cancelReservation,
   confirmReservation,
@@ -1308,6 +1309,17 @@ export function createApp(
         .send(rows.join("\r\n"));
     }),
   );
+
+  app.get("/api/v1/demo/availability", (request, response) => {
+    const parsed = availabilitySchema.safeParse(request.query);
+    if (!parsed.success || !isValidLocalDate(parsed.data.date)) {
+      response.status(400).json({ error: "Invalid availability request" });
+      return;
+    }
+    const { date, time, partySize } = parsed.data;
+    response.setHeader("Cache-Control", "no-store");
+    response.status(200).json(demoAvailability(date, time, partySize));
+  });
 
   app.get(
     "/api/v1/restaurants/:restaurantId/content",

@@ -8,6 +8,13 @@ export const featureRoutes: Routes = [
     providers: [provideLazyIonicAngular()],
     children: [
       {
+        path: "demo-test",
+        loadComponent: () =>
+          import("./demo-test/demo-test.component").then(
+            (module) => module.DemoTestComponent,
+          ),
+      },
+      {
         path: "admin",
         loadComponent: () =>
           import("./admin/admin-portal.component").then(

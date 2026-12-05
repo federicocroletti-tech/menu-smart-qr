@@ -102,11 +102,26 @@
             <p class="availability-message" role="status" aria-live="polite">
               {{ translationService.translate('availabilityPreviewFound') }}
             </p>
-            @for (tableSet of availability.tableSets; track tableSet.id) {
-              <p class="availability-message">
-                {{ tableSet.tableNames?.join(', ') || tableSet.tableIds.join(', ') }}
-                · {{ tableSet.minCapacity }}–{{ tableSet.maxCapacity }}
-              </p>
+            @if (demoAvailability) {
+              <p class="floor-plan-hint">{{ translationService.translate('floorPlanHint') }}</p>
+              <label>
+                {{ translationService.translate('reservationTables') }}
+                <select [(ngModel)]="selectedTableSetId" name="selectedTableSetId">
+                  @for (tableSet of availability.tableSets; track tableSet.id) {
+                    <option [value]="tableSet.id">
+                      {{ tableSet.tableNames?.join(', ') || tableSet.tableIds.join(', ') }}
+                      · {{ tableSet.minCapacity }}–{{ tableSet.maxCapacity }}
+                    </option>
+                  }
+                </select>
+              </label>
+            } @else {
+              @for (tableSet of availability.tableSets; track tableSet.id) {
+                <p class="availability-message">
+                  {{ tableSet.tableNames?.join(', ') || tableSet.tableIds.join(', ') }}
+                  · {{ tableSet.minCapacity }}–{{ tableSet.maxCapacity }}
+                </p>
+              }
             }
           } @else if (availabilityErrorKey) {
             <p class="availability-message availability-message--error" role="status" aria-live="polite">
@@ -117,7 +132,9 @@
             <app-floor-plan
               [floorPlan]="availability!.floorPlan!"
               [tableSets]="availability!.tableSets"
-              [readOnly]="true"
+              [selectedTableSetId]="selectedTableSetId"
+              [readOnly]="!demoAvailability || !availability!.available"
+              (tableSetSelected)="selectedTableSetId = $event"
             />
           }
         </section>

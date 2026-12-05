@@ -242,6 +242,27 @@ describe("reservation API request handling", () => {
     await pool.end();
   });
 
+  it("serves an isolated read-only demo with capacity-dependent availability", async () => {
+    const url = `${baseUrl}/api/v1/demo/availability?date=2099-12-31&time=20%3A00&partySize=`;
+    const response = await fetch(`${url}6`);
+    expect(response.status).toBe(200);
+    expect(response.headers.get("cache-control")).toBe("no-store");
+    const availability = await response.json();
+    expect(availability.available).toBe(true);
+    expect(availability.tableSets).toMatchObject([{ tableIds: ["t1", "t2"] }]);
+    expect(availability.floorPlan.tables).toMatchObject([
+      { id: "t1", status: "available" },
+      { id: "t2", status: "available" },
+      { id: "t3", status: "occupied" },
+      { id: "t4", status: "blocked" },
+    ]);
+
+    const unavailable = await fetch(`${url}9`);
+    expect(await unavailable.json()).toMatchObject({ available: false, tableSets: [] });
+    expect((await fetch(`${baseUrl}/api/v1/demo/availability?date=2099-02-31&time=20%3A00&partySize=2`)).status).toBe(400);
+    expect((await fetch(`${baseUrl}/api/v1/demo/availability`, { method: "POST" })).status).toBe(404);
+  });
+
   it("reports database outages as unavailable to readiness probes", async () => {
     let databaseAvailable = true;
     const healthPool = {

@@ -209,6 +209,18 @@ HTTPS e le relative versioni, approvati dal titolare e adeguati al servizio.
 Le tabelle attuali sono dimostrative e non descrivono una sala reale. Bar Milano
 e The Corner Pub non hanno ancora una configurazione di prenotazione equivalente.
 
+### Provare disponibilità e pianta senza prenotare
+
+Aprire `/demo-test` sul sito, scegliere **Verifica disponibilità (demo)**,
+una data futura, un'ora e il numero di persone. Con 2 persone si possono
+selezionare i tavoli disponibili; con 6 è disponibile la combinazione T1–T2;
+con 9 non ci sono soluzioni. T3 è simulato occupato e T4 bloccato.
+La demo usa un endpoint dedicato e dati fittizi senza database: lo scenario è
+identico per qualsiasi data e ora, non rappresenta un locale reale, non chiede
+dati personali e non crea prenotazioni. Non verifica la configurazione o la
+disponibilità reale dei tenant. Se l'API non è raggiungibile, la demo segnala
+un errore e va riprovata.
+
 Il backoffice include l'editor JSON dei contenuti, pubblicazione delle revisioni,
 QR del locale, gestione operatori e prenotazioni e l'editor aree e tavoli. Non
 include ancora editor guidati per menu, orari, regole o documenti. Per il piano multi-ristorante, i limiti attuali e la
