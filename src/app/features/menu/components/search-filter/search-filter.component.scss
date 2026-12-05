@@ -3,19 +3,29 @@
   gap: 0.8rem;
   background: var(--color-surface, #fff);
   border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 1rem;
+  border-radius: var(--radius-card, 1rem);
   padding: 0.95rem;
 }
 
 ion-input {
   --background: var(--color-surface, #fff);
-  --border-radius: 0.65rem;
   --color: var(--color-text, #212121);
-  --highlight-color-focused: var(--color-primary, #c62828);
-  min-height: 44px;
-  padding-inline: 0.75rem;
+  --placeholder-color: var(--color-muted, #4b5563);
+  --highlight-color-focused: var(--color-accent-text, #c62828);
+  --padding-start: 0.85rem;
+  --padding-end: 0.5rem;
+  min-height: 52px;
   border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 0.65rem;
+  border-radius: var(--radius-control, 0.65rem);
+}
+
+ion-input.has-focus {
+  border-color: var(--color-accent-text, #c62828);
+}
+
+ion-input::part(label) {
+  color: var(--color-muted, #4b5563);
+  font-weight: 600;
 }
 
 .toggles {
@@ -34,31 +44,42 @@ ion-input {
 }
 
 .clear-filters {
-  min-height: 44px;
-  padding: 0.45rem 0.7rem;
+  min-height: var(--control-min-height, 44px);
+  padding: 0.45rem 0.85rem;
   border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 999px;
+  border-radius: var(--radius-pill, 999px);
   background: var(--color-surface, #fff);
   color: var(--color-text, #212121);
   font: inherit;
+  font-weight: 600;
   cursor: pointer;
 }
 
 label {
   display: inline-flex;
   align-items: center;
-  min-height: 44px;
+  min-height: var(--control-min-height, 44px);
   gap: 0.45rem;
   border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 999px;
-  padding: 0.45rem 0.7rem;
+  border-radius: var(--radius-pill, 999px);
+  padding: 0.45rem 0.8rem;
   font-size: 0.9rem;
-  background: #fff;
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #212121);
+  cursor: pointer;
+}
+
+label:has(input:checked) {
+  border-color: var(--color-accent-text, #c62828);
+  background: var(--color-chip-background, #f9fafb);
+  font-weight: 600;
 }
 
 input[type="checkbox"] {
   inline-size: 1rem;
   block-size: 1rem;
+  margin: 0;
+  accent-color: var(--color-primary, #c62828);
 }
 
 @media (min-width: 900px) {

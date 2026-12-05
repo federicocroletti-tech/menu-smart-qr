@@ -1,16 +1,14 @@
-<div class="language-selector">
-  <ion-select
-    id="language-select"
-    name="language"
-    [label]="translationService.translate('language')"
-    labelPlacement="start"
-    interface="popover"
-    [(ngModel)]="selectedLanguage"
-  >
-    @for (language of languages; track language) {
-      <ion-select-option [value]="language">{{
-        language.toUpperCase()
-      }}</ion-select-option>
-    }
-  </ion-select>
-</div>
+<ion-select
+  class="language-select"
+  name="language"
+  [label]="translationService.translate('language')"
+  labelPlacement="start"
+  justify="start"
+  interface="popover"
+  [interfaceOptions]="popoverOptions"
+  [(ngModel)]="selectedLanguage"
+>
+  @for (language of languages; track language) {
+    <ion-select-option [value]="language">{{ languageNames[language] }}</ion-select-option>
+  }
+</ion-select>

@@ -44,7 +44,7 @@
   border-radius: 0.65rem;
   padding: 0.65rem;
   background: var(--color-primary, #c62828);
-  color: #fff;
+  color: var(--color-on-primary, #fff);
   text-decoration: none;
   font-weight: 800;
 }

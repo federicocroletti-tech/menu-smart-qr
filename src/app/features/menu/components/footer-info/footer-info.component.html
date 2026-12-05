@@ -59,7 +59,7 @@
       }
       @if (client.contacts.email) {
         <p>
-          <strong>Email:</strong>
+          <strong>{{ translationService.translate('email') }}:</strong>
           <a [href]="'mailto:' + client.contacts.email">{{ client.contacts.email }}</a>
         </p>
       }
@@ -97,8 +97,8 @@
   </section>
 
   @if (noteLines.length > 0) {
-    <section class="notes" [attr.aria-label]="translationService.translate('allergens')">
-      <h3>{{ translationService.translate('allergens') }} / Servizio</h3>
+    <section class="notes" [attr.aria-label]="translationService.translate('allergensAndService')">
+      <h3>{{ translationService.translate('allergensAndService') }}</h3>
       <ul>
         @for (noteLine of noteLines; track noteLine) {
           <li>{{ noteLine }}</li>

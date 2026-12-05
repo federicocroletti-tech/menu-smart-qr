@@ -222,10 +222,28 @@ export class AdminPortalComponent implements OnInit {
         (
           edit.status !== reservation.status ||
           edit.partySize !== reservation.partySize ||
-          [...edit.tableIds].sort().join(',') !==
-            [...reservation.tableIds].sort().join(',')
+          !this.sameTableIds(edit.tableIds, reservation.tableIds)
         ),
     );
+  }
+
+  /** Returns a new selection with the table toggled, ordered like the table list. */
+  toggleTable(tableIds: readonly string[], tableId: string, selected: boolean): string[] {
+    const selection = new Set(tableIds);
+    if (selected) {
+      selection.add(tableId);
+    } else {
+      selection.delete(tableId);
+    }
+    const knownIds = this.tables.map((table) => table.id);
+    return [
+      ...knownIds.filter((id) => selection.has(id)),
+      ...[...selection].filter((id) => !knownIds.includes(id)),
+    ];
+  }
+
+  private sameTableIds(first: readonly string[], second: readonly string[]): boolean {
+    return [...first].sort().join(',') === [...second].sort().join(',');
   }
 
   async createManualReservation(): Promise<void> {
@@ -303,7 +321,7 @@ export class AdminPortalComponent implements OnInit {
           ...(edit.partySize !== reservation.partySize
             ? { partySize: edit.partySize }
             : {}),
-          ...(edit.tableIds.join(',') !== reservation.tableIds.join(',')
+          ...(!this.sameTableIds(edit.tableIds, reservation.tableIds)
             ? { tableIds: edit.tableIds }
             : {}),
           reason: edit.reason.trim(),

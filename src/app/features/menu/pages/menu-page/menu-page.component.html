@@ -8,7 +8,24 @@
   } @else if (hasError) {
     <app-error-state (retry)="onRetry()" />
   } @else if (client) {
-    <app-restaurant-header [client]="client" />
+    <app-restaurant-header [client]="client">
+      @if (showLanguageSelector) {
+        <app-language-selector headerTools />
+      }
+      @if (showReservationPanel) {
+        <app-reservation-panel
+          headerActions
+          [client]="client"
+          [onlineBookingEnabled]="isAvailabilityPreviewMode || !isBundledContentMode"
+          [availabilityPreviewOnly]="isAvailabilityPreviewMode"
+          [enableWhatsappFallback]="
+            !isAvailabilityPreviewMode &&
+            (client.reservations?.whatsappFallbackEnabled ?? true) &&
+            (featureFlags['enableReservationWhatsappFallback'] ?? true)
+          "
+        />
+      }
+    </app-restaurant-header>
     <app-restaurant-map [client]="client" />
 
     @if (isOffline) {
@@ -20,27 +37,6 @@
     @if (isBundledContentMode) {
       <p class="demo-mode-notice" role="status">{{ demoModeNotice }}</p>
     }
-
-    <div class="top-tools">
-      @if (featureFlags["enableLanguageSelector"]) {
-        <app-language-selector />
-      }
-      @if (
-        (featureFlags["enableReservations"] && client.reservations?.enabled) ||
-        isAvailabilityPreviewMode
-      ) {
-        <app-reservation-panel
-          [client]="client"
-          [onlineBookingEnabled]="isAvailabilityPreviewMode || !isBundledContentMode"
-          [availabilityPreviewOnly]="isAvailabilityPreviewMode"
-          [enableWhatsappFallback]="
-            !isAvailabilityPreviewMode &&
-            (client.reservations?.whatsappFallbackEnabled ?? true) &&
-            (featureFlags['enableReservationWhatsappFallback'] ?? true)
-          "
-        />
-      }
-    </div>
 
     @if (featureFlags["showPromotion"] && client.promotion?.enabled) {
       <app-promotion-banner [client]="client" />

@@ -1,10 +1,11 @@
-import { provideIonicAngular } from "@ionic/angular";
 import type { Routes } from "@angular/router";
+
+import { provideLazyIonicAngular } from "./ionic.providers";
 
 export const featureRoutes: Routes = [
   {
     path: "",
-    providers: [provideIonicAngular()],
+    providers: [provideLazyIonicAngular()],
     children: [
       {
         path: "admin",

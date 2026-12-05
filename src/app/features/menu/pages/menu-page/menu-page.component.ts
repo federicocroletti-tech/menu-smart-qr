@@ -142,6 +142,18 @@ export class MenuPageComponent implements OnInit, OnDestroy {
     return this.client?.settings.featureFlags ?? {};
   }
 
+  get showLanguageSelector(): boolean {
+    return Boolean(this.featureFlags["enableLanguageSelector"]) &&
+      this.translationService.getAvailableLanguages().length > 1;
+  }
+
+  get showReservationPanel(): boolean {
+    return Boolean(
+      (this.featureFlags["enableReservations"] && this.client?.reservations?.enabled) ||
+      this.isAvailabilityPreviewMode,
+    );
+  }
+
   get isEmpty(): boolean {
     return !this.loading && !this.hasError && this.categories.length === 0;
   }
@@ -282,6 +294,10 @@ export class MenuPageComponent implements OnInit, OnDestroy {
           this.allergens = allergens;
           this.activeCategoryId = categories[0]?.id ?? null;
 
+          this.translationService.applyClientLanguages(
+            client.settings?.enabledLanguages,
+            client.settings?.defaultLanguage,
+          );
           this.themeService.applyTheme(client.theme);
           this.seoService.applySeo(
             client,

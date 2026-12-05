@@ -12,7 +12,7 @@ test("changing language updates menu content and keeps the selection after reloa
   await expect(description).toContainText("Pizzeria tradizionale napoletana");
   await expect(page.locator(".price").first()).toHaveText(/\d+,\d{2} €/);
   await page.locator("ion-select").click();
-  await page.getByRole("radio", { name: "EN", exact: true }).click();
+  await page.getByRole("radio", { name: "English", exact: true }).click();
   await expect(description).toContainText("Traditional Neapolitan pizzeria");
   await expect(page.locator(".price").first()).toHaveText(/€\d+\.\d{2}/);
   await expect(

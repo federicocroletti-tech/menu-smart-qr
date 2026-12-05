@@ -1,7 +1,7 @@
 @if (recommendedItems.length > 0) {
-  <section class="recommended-section" [attr.aria-label]="translationService.translate('recommended')">
-    <h2>{{ translationService.translate('recommended') }}</h2>
-    <div class="grid" role="list">
+  <section class="recommended-section" [attr.aria-labelledby]="headingId">
+    <h2 [id]="headingId">{{ translationService.translate('recommended') }}</h2>
+    <div class="carousel" role="list" tabindex="0" [attr.aria-labelledby]="headingId">
       @for (item of recommendedItems; track item.id) {
         <app-menu-item-card
           role="listitem"

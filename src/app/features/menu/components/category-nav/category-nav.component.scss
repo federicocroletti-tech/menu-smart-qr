@@ -1,28 +1,44 @@
 .category-nav {
   position: sticky;
-  top: 0.25rem;
+  top: 0;
   z-index: 30;
-  background: color-mix(
-    in srgb,
-    var(--color-background, #fff8f2) 90%,
-    transparent
-  );
-  padding: 0.35rem 0;
-  backdrop-filter: blur(6px);
-  border-radius: 0.75rem;
+  padding: 0.4rem 0;
+  background: color-mix(in srgb, var(--color-background, #fff8f2) 92%, transparent);
+  backdrop-filter: blur(8px);
 }
 
 ion-segment {
   --background: var(--color-surface, #fff);
+  justify-content: flex-start;
   border: 1px solid var(--color-border, #e5e7eb);
-  border-radius: 999px;
+  border-radius: var(--radius-control, 0.65rem);
+  box-shadow: var(--shadow-card, 0 4px 14px rgb(15 23 42 / 0.05));
 }
 
 ion-segment-button {
-  --color: var(--color-text, #212121);
-  --color-checked: #fff;
-  --indicator-color: var(--color-primary, #c62828);
+  --color: var(--color-muted, #4b5563);
+  --color-hover: var(--color-text, #1f2937);
+  --background-hover: var(--color-chip-background, #f9fafb);
+  --padding-start: 1rem;
+  --padding-end: 1rem;
   min-width: max-content;
-  min-height: 44px;
+  min-height: 46px;
+  font-size: 0.95rem;
   font-weight: 600;
+  letter-spacing: normal;
+  text-transform: none;
+}
+
+/* Material: tab-style underline in the accent colour. */
+ion-segment-button.md {
+  --color-checked: var(--color-accent-text, #c62828);
+  --indicator-color: var(--color-accent-text, #c62828);
+  --indicator-height: 3px;
+}
+
+/* iOS: filled pill behind the selected category. */
+ion-segment-button.ios {
+  --color-checked: var(--color-on-primary, #fff);
+  --indicator-color: var(--color-primary, #c62828);
+  --border-radius: 0.5rem;
 }

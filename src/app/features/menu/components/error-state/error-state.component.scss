@@ -19,7 +19,7 @@ button {
   border-radius: 0.65rem;
   padding: 0.5rem 1rem;
   background: var(--color-primary, #c62828);
-  color: #fff;
+  color: var(--color-on-primary, #fff);
   font-weight: 600;
   cursor: pointer;
 }

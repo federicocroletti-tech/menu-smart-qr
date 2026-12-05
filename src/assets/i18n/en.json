@@ -137,5 +137,15 @@
     "friday": "Friday",
     "saturday": "Saturday",
     "sunday": "Sunday"
-  }
+  },
+  "email": "Email",
+  "allergensAndService": "Allergens and service",
+  "loadingSlow": "We are waking up the service: the menu will be ready in a few seconds.",
+  "venueType": {
+    "restaurant": "Restaurant",
+    "bar": "Bar",
+    "pub": "Pub",
+    "pizzeria": "Pizzeria"
+  },
+  "itemAttributes": "Dish attributes"
 }

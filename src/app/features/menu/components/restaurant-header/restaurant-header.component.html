@@ -5,19 +5,29 @@
 
   <div class="content">
     <div class="top-row">
-      @if (client.logoUrl) {
-        <img class="logo" [src]="client.logoUrl" [alt]="client.name + ' logo'" />
-      }
-      <span class="digital-badge">{{ translationService.translate('menuDigital') }}</span>
+      <div class="identity">
+        @if (client.logoUrl) {
+          <img class="logo" [src]="client.logoUrl" [alt]="client.name + ' logo'" />
+        }
+        <span class="digital-badge">{{ translationService.translate('menuDigital') }}</span>
+      </div>
+      <div class="header-tools">
+        <ng-content select="[headerTools]" />
+      </div>
     </div>
 
     <h1>{{ client.name }}</h1>
-    <p class="type" aria-label="Venue type">{{ client.type }}</p>
+    @if (venueTypeLabel) {
+      <p class="type">{{ venueTypeLabel }}</p>
+    }
     <p class="description">{{ client.description | localizedText }}</p>
     @if (client.contacts.location?.address || client.contacts.address) {
       <address class="address">
         {{ (client.contacts.location?.address ?? client.contacts.address) | localizedText }}
       </address>
     }
+    <div class="header-actions">
+      <ng-content select="[headerActions]" />
+    </div>
   </div>
 </header>

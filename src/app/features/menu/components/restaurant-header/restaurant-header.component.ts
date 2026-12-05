@@ -16,4 +16,15 @@ export class RestaurantHeaderComponent {
   @Input({ required: true }) client!: Client;
 
   constructor(public readonly translationService: TranslationService) {}
+
+  get venueTypeLabel(): string {
+    const type = this.client.type;
+    if (!type || type === 'other') {
+      return '';
+    }
+
+    const key = `venueType.${type}`;
+    const label = this.translationService.translate(key);
+    return label === key ? type : label;
+  }
 }

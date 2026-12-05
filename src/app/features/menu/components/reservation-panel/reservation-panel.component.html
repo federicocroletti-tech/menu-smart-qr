@@ -271,7 +271,7 @@
               {{ translationService.translate('guestSelectedTable') }}
             </label>
             @if (allocationMode === 'guest_selected') {
-              <label>
+              <label class="table-select-label">
                 {{ translationService.translate('reservationTables') }}
                 <select [(ngModel)]="selectedTableSetId" name="selectedTableSetId">
                   @for (tableSet of availability.tableSets; track tableSet.id) {

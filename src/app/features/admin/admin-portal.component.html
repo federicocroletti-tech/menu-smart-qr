@@ -244,21 +244,19 @@
                           [ngModelOptions]="{ standalone: true }"
                         />
                       </label>
-                      <label>
-                        Tavoli assegnati
-                        <select
-                          multiple
-                          [ngModel]="edit.tableIds"
-                          (ngModelChange)="edit.tableIds = $event"
-                          [ngModelOptions]="{ standalone: true }"
-                        >
-                          @for (table of tables; track table.id) {
-                            <option [value]="table.id">
-                              {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
-                            </option>
-                          }
-                        </select>
-                      </label>
+                      <fieldset class="table-checkboxes">
+                        <legend>Tavoli assegnati</legend>
+                        @for (table of tables; track table.id) {
+                          <label class="checkbox-label">
+                            <input
+                              type="checkbox"
+                              [checked]="edit.tableIds.includes(table.id)"
+                              (change)="edit.tableIds = toggleTable(edit.tableIds, table.id, $any($event.target).checked)"
+                            />
+                            {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
+                          </label>
+                        }
+                      </fieldset>
                       <label>
                         Motivo modifica
                         <input
@@ -331,21 +329,28 @@
                 Ora fine
                 <input [(ngModel)]="manualReservation.endsAt" name="endsAt" type="time" required />
               </label>
-              <label>
-                Tavoli
-                <select [(ngModel)]="manualReservation.tableIds" name="tableIds" multiple required>
-                  @for (table of tables; track table.id) {
-                    <option [value]="table.id">
-                      {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
-                    </option>
-                  }
-                </select>
-              </label>
+              <fieldset class="table-checkboxes">
+                <legend>Tavoli</legend>
+                @for (table of tables; track table.id) {
+                  <label class="checkbox-label">
+                    <input
+                      type="checkbox"
+                      [name]="'manualTable-' + table.id"
+                      [checked]="manualReservation.tableIds.includes(table.id)"
+                      (change)="manualReservation.tableIds = toggleTable(manualReservation.tableIds, table.id, $any($event.target).checked)"
+                    />
+                    {{ table.name }} · {{ table.minCapacity }}–{{ table.maxCapacity }} posti
+                  </label>
+                }
+              </fieldset>
               <label>
                 Motivo/informazioni
                 <input [(ngModel)]="manualReservation.reason" name="reason" required maxlength="300" />
               </label>
-              <button type="submit" [disabled]="isSaving || tables.length === 0">
+              <button
+                type="submit"
+                [disabled]="isSaving || tables.length === 0 || manualReservation.tableIds.length === 0"
+              >
                 {{ isSaving ? 'Salvataggio...' : 'Crea prenotazione' }}
               </button>
             </form>

@@ -29,7 +29,7 @@
           {{ item.name | localizedText }}
         </h3>
         @if (showPrices) {
-          <strong class="price" [attr.aria-label]="'Price ' + (item.price | price: item.currency)">
+          <strong class="price">
             {{ item.price | price: item.currency }}
           </strong>
         }
@@ -51,7 +51,7 @@
       </ul>
     }
 
-    <ul class="badges" aria-label="Item attributes">
+    <ul class="badges" [attr.aria-label]="translationService.translate('itemAttributes')">
       @if (item.recommended) {
         <li>{{ translationService.translate('recommended') }}</li>
       }

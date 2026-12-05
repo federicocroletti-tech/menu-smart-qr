@@ -7,6 +7,8 @@ import { TranslationService } from '../../../../core/services/translation.servic
 import { filterMenuItems, type MenuFilter } from '../../../../shared/utils/menu-filter.util';
 import { MenuItemCardComponent } from '../menu-item-card/menu-item-card.component';
 
+let nextRecommendedSectionId = 0;
+
 @Component({
   selector: 'app-recommended-section',
   standalone: true,
@@ -15,6 +17,7 @@ import { MenuItemCardComponent } from '../menu-item-card/menu-item-card.componen
   styleUrl: './recommended-section.component.scss',
 })
 export class RecommendedSectionComponent {
+  readonly headingId = `recommended-heading-${++nextRecommendedSectionId}`;
   @Input() categories: MenuCategory[] = [];
   @Input() filter: MenuFilter = {};
   @Input() showUnavailableItems = true;

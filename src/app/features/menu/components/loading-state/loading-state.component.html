@@ -1,4 +1,7 @@
-<div class="loading-state" role="status" aria-live="assertive">
+<div class="loading-state" role="status" aria-live="polite">
   <div class="spinner" aria-hidden="true"></div>
   <p>{{ translationService.translate('loading') }}</p>
+  @if (showSlowNotice) {
+    <p class="slow-notice">{{ translationService.translate('loadingSlow') }}</p>
+  }
 </div>
