@@ -1,6 +1,29 @@
 import { expect, test } from "@playwright/test";
 import { serveRestaurant } from "./support/restaurant-content";
 
+test("language popover is styled, keyboard operable and does not overflow on small screens", async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await serveRestaurant(page);
+  await page.goto("/");
+  const select = page.locator("ion-select");
+  await select.click();
+  const popover = page.locator("ion-popover");
+  await expect(popover).toBeVisible();
+  const box = await popover.locator(".popover-content").boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.width).toBeGreaterThan(120);
+  expect(box!.width).toBeLessThanOrEqual(320);
+  await expect(page.getByRole("radio")).toHaveCount(4);
+  await page.keyboard.press("Escape");
+  await expect(popover).toBeHidden();
+  const overflows = await page.evaluate(
+    () => document.documentElement.scrollWidth > window.innerWidth,
+  );
+  expect(overflows).toBe(false);
+});
+
 test("changing language updates menu content and keeps the selection after reload", async ({
   page,
 }) => {

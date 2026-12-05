@@ -26,6 +26,14 @@ ion-input.has-focus {
 ion-input::part(label) {
   color: var(--color-muted, #4b5563);
   font-weight: 600;
+  font-size: 0.95rem;
+}
+
+ion-input {
+  --padding-top: 0.5rem;
+  --padding-bottom: 0.5rem;
+  font-size: 1rem;
+  background: var(--color-surface, #fff);
 }
 
 .toggles {
