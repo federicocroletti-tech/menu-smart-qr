@@ -14,6 +14,7 @@ const migrationNames = [
   "008_reservation_revision.sql",
   "009_disable_demo_reservations.sql",
   "010_tenant_content_and_membership_audit.sql",
+  "011_floor_plan_management.sql",
 ];
 
 async function migrate(): Promise<void> {
