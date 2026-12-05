@@ -7,7 +7,14 @@
       role="group"
       [attr.aria-label]="area.name"
     >
-      <rect class="floor-plan-room" x="0.5" y="0.5" [attr.width]="viewSize - 1" [attr.height]="viewSize - 1" rx="2" />
+      <rect class="floor-plan-room" x="0.5" y="0.5" [attr.width]="viewSize - 1" [attr.height]="viewSize - 1" rx="3" />
+      @if (demoDetails) {
+        <g class="demo-room-details" aria-hidden="true">
+          <path class="demo-window" d="M 30 1 H 70" />
+          <path class="demo-entrance" d="M 41 99 H 59 M 50 96 V 90 M 47 93 L 50 90 L 53 93" />
+          <text x="50" y="87" text-anchor="middle">{{ translationService.translate('demoPlanEntrance') }}</text>
+        </g>
+      }
       @for (table of tablesOf(area.id); track table.id) {
         <g
           class="floor-plan-table"
@@ -15,6 +22,7 @@
           [class.is-interactive]="isSelectable(table)"
           [class.is-selected]="isSelected(table)"
           [class.is-unavailable]="!isAvailable(table)"
+          [attr.data-status]="demoDetails ? (table.status ?? null) : null"
           [attr.transform]="transform(table)"
           [attr.role]="isSelectable(table) ? 'button' : 'img'"
           [attr.tabindex]="isSelectable(table) ? 0 : null"
@@ -24,8 +32,29 @@
           (keydown)="onKeydown($event, table)"
         >
           <title>{{ ariaLabel(table) }}</title>
+          @if (demoDetails) {
+            <g class="demo-chairs" aria-hidden="true">
+              @if (table.maxCapacity >= 1) {
+                <rect [attr.x]="(table.x + table.width / 2) * viewSize - 3" [attr.y]="table.y * viewSize - 4"
+                  width="6" height="2.8" rx="1" />
+              }
+              @if (table.maxCapacity >= 2) {
+                <rect [attr.x]="(table.x + table.width / 2) * viewSize - 3" [attr.y]="(table.y + table.height) * viewSize + 1.2"
+                  width="6" height="2.8" rx="1" />
+              }
+              @if (table.maxCapacity >= 3) {
+                <rect [attr.x]="table.x * viewSize - 4" [attr.y]="(table.y + table.height / 2) * viewSize - 3"
+                  width="2.8" height="6" rx="1" />
+              }
+              @if (table.maxCapacity >= 4) {
+                <rect [attr.x]="(table.x + table.width) * viewSize + 1.2" [attr.y]="(table.y + table.height / 2) * viewSize - 3"
+                  width="2.8" height="6" rx="1" />
+              }
+            </g>
+          }
           @if (table.shape === 'round') {
             <ellipse
+              class="table-surface"
               [attr.cx]="(table.x + table.width / 2) * viewSize"
               [attr.cy]="(table.y + table.height / 2) * viewSize"
               [attr.rx]="(table.width / 2) * viewSize"
@@ -33,6 +62,7 @@
             />
           } @else {
             <rect
+              class="table-surface"
               [attr.x]="table.x * viewSize"
               [attr.y]="table.y * viewSize"
               [attr.width]="table.width * viewSize"
@@ -41,11 +71,21 @@
             />
           }
           <text
+            class="table-name"
             [attr.x]="(table.x + table.width / 2) * viewSize"
-            [attr.y]="(table.y + table.height / 2) * viewSize"
+            [attr.y]="(table.y + table.height * 0.4) * viewSize"
+            [attr.font-size]="labelSize(table)"
             text-anchor="middle"
             dominant-baseline="central"
           >{{ table.name }}</text>
+          <text
+            class="table-seats"
+            [attr.x]="(table.x + table.width / 2) * viewSize"
+            [attr.y]="(table.y + table.height * 0.66) * viewSize"
+            [attr.font-size]="labelSize(table) * 0.52"
+            text-anchor="middle"
+            dominant-baseline="central"
+          >{{ table.maxCapacity }} {{ translationService.translate('seats') }}</text>
         </g>
       }
     </svg>
@@ -70,5 +110,11 @@
   <li><span class="swatch available"></span>{{ translationService.translate('floorTableAvailable') }}</li>
   <li><span class="swatch selected"></span>{{ translationService.translate('floorTableSelected') }}</li>
   <li><span class="swatch unavailable"></span>{{ translationService.translate('floorTableUnavailable') }}</li>
+  @if (demoDetails) {
+    <li><span class="swatch occupied"></span>{{ translationService.translate('floorTableOccupied') }}</li>
+    <li><span class="swatch blocked"></span>{{ translationService.translate('floorTableBlocked') }}</li>
+  }
 </ul>
-<p class="floor-plan-explanation">{{ translationService.translate('floorPlanStatusExplanation') }}</p>
+<p class="floor-plan-explanation">
+  {{ translationService.translate(demoDetails ? 'demoFloorPlanExplanation' : 'floorPlanStatusExplanation') }}
+</p>

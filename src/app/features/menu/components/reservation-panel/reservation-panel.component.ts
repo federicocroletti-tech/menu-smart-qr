@@ -12,6 +12,7 @@ import {
 import { FormsModule } from '@angular/forms';
 
 import type { Client } from '../../../../core/models/client.model';
+import type { CartEntry } from '../../../../core/services/order-cart.service';
 import {
   ReservationApiService,
   type ReservationAvailability,
@@ -20,15 +21,27 @@ import {
 import { TranslationService } from '../../../../core/services/translation.service';
 import { isFutureReservationDateTime } from '../../../../core/utils/reservation-time.util';
 import { createWhatsAppUrl } from '../../../../core/utils/whatsapp.util';
+import { LocalizedTextPipe } from '../../../../shared/pipes/localized-text.pipe';
+import { PricePipe } from '../../../../shared/pipes/price.pipe';
 import { ReservationManagementComponent } from './reservation-management.component';
 import { FloorPlanComponent } from '../floor-plan/floor-plan.component';
 
 type ReservationAllocationMode = 'guest_selected' | 'restaurant_assigned';
 
+interface SimulationSummary {
+  date: string;
+  time: string;
+  partySize: number;
+  tableNames: string[];
+  entries: CartEntry[];
+  total: number;
+  currency: string;
+}
+
 @Component({
   selector: 'app-reservation-panel',
   standalone: true,
-  imports: [CommonModule, FormsModule, ReservationManagementComponent, FloorPlanComponent],
+  imports: [CommonModule, FormsModule, ReservationManagementComponent, FloorPlanComponent, LocalizedTextPipe, PricePipe],
   templateUrl: './reservation-panel.component.html',
   styleUrl: './reservation-panel.component.scss',
 })
@@ -37,6 +50,8 @@ export class ReservationPanelComponent implements OnDestroy {
   @Input() onlineBookingEnabled = true;
   @Input() availabilityPreviewOnly = false;
   @Input() demoAvailability = false;
+  @Input() showTrigger = true;
+  @Input() simulationOrder: readonly CartEntry[] | null = null;
   @Input() enableWhatsappFallback = true;
   @ViewChild('dialog') private dialogRef?: ElementRef<HTMLElement>;
   isOpen = false;
@@ -59,6 +74,7 @@ export class ReservationPanelComponent implements OnDestroy {
   holdReleased = false;
   allocationMode: ReservationAllocationMode = 'restaurant_assigned';
   selectedTableSetId = '';
+  simulationSummary: SimulationSummary | null = null;
   hold: ReservationHold | null = null;
   remainingHoldSeconds = 0;
   private availabilityRequestId = 0;
@@ -166,6 +182,25 @@ export class ReservationPanelComponent implements OnDestroy {
       !this.isReleasingHold;
   }
 
+  get isOrderSimulation(): boolean {
+    return this.availabilityPreviewOnly && this.demoAvailability && this.simulationOrder !== null;
+  }
+
+  get canConfirmSimulation(): boolean {
+    return Boolean(
+      this.isOrderSimulation &&
+      this.simulationOrder?.length &&
+      this.canCheckAvailability &&
+      this.availability?.available &&
+      this.availability.date === this.date &&
+      this.availability.time === this.time &&
+      this.availability.partySize === this.partySize &&
+      this.selectedTableSet &&
+      !this.isCheckingAvailability &&
+      !this.simulationSummary,
+    );
+  }
+
   get selectedTableSet(): ReservationAvailability['tableSets'][number] | null {
     return this.availability?.tableSets.find(
       (tableSet) => tableSet.id === this.selectedTableSetId,
@@ -263,8 +298,12 @@ export class ReservationPanelComponent implements OnDestroy {
   }
 
   openPanel(trigger: HTMLElement): void {
+    if (this.isOrderSimulation) {
+      this.resetAvailability();
+    }
     this.returnFocusTarget = trigger;
     this.isOpen = true;
+    this.changeDetector.markForCheck();
     setTimeout(() => this.focusFirstElement(), 0);
   }
 
@@ -361,6 +400,22 @@ export class ReservationPanelComponent implements OnDestroy {
           });
         },
       });
+  }
+
+  confirmSimulation(): void {
+    if (!this.canConfirmSimulation || !this.simulationOrder || !this.selectedTableSet) {
+      return;
+    }
+    const entries = this.simulationOrder.map((entry) => ({ ...entry }));
+    this.simulationSummary = {
+      date: this.date,
+      time: this.time,
+      partySize: this.partySize,
+      tableNames: this.selectedTableSet.tableNames ?? this.selectedTableSet.tableIds,
+      entries,
+      total: entries.reduce((sum, entry) => sum + entry.item.price * entry.quantity, 0),
+      currency: entries[0].item.currency,
+    };
   }
 
   submitReservation(): void {
@@ -531,6 +586,7 @@ export class ReservationPanelComponent implements OnDestroy {
     }
 
     this.availabilityRequestId += 1;
+    this.simulationSummary = null;
     this.holdReleased = false;
     this.clearHoldTicker();
     this.hold = null;

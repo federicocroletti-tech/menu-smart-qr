@@ -94,6 +94,12 @@
               {{ translationService.translate("whatsappUnavailable") }}
             </p>
           }
+          @if (demoBookingEnabled) {
+            <button type="button" class="demo-checkout" aria-haspopup="dialog" (click)="startDemoBooking()">
+              {{ translationService.translate('simulateBooking') }}
+            </button>
+            <p class="demo-checkout-notice">{{ translationService.translate('simulateBookingNotice') }}</p>
+          }
           <button
             type="button"
             class="clear-cart"

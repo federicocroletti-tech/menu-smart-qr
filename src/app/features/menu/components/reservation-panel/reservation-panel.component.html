@@ -1,3 +1,4 @@
+@if (showTrigger) {
 <button
   #trigger
   type="button"
@@ -13,6 +14,7 @@
     )
   }}
 </button>
+}
 
 @if (isOpen) {
   <div class="reservation-backdrop" role="presentation" (click)="closePanel()">
@@ -31,7 +33,7 @@
           {{
             translationService.translate(
               availabilityPreviewOnly
-                ? 'availabilityPreviewTitle'
+                ? (isOrderSimulation ? 'simulateBooking' : 'availabilityPreviewTitle')
                 : isManaging
                   ? 'manageReservation'
                   : 'reservation'
@@ -46,6 +48,36 @@
       </header>
 
       @if (availabilityPreviewOnly) {
+        @if (simulationSummary; as summary) {
+          <section class="simulation-summary" aria-live="polite">
+            <p class="simulation-success" role="status">
+              {{ translationService.translate('simulationCompleted') }}
+            </p>
+            <p>{{ translationService.translate('simulationNoBooking') }}</p>
+            <dl>
+              <div><dt>{{ translationService.translate('date') }}</dt><dd>{{ summary.date }}</dd></div>
+              <div><dt>{{ translationService.translate('time') }}</dt><dd>{{ summary.time }}</dd></div>
+              <div><dt>{{ translationService.translate('partySize') }}</dt><dd>{{ summary.partySize }}</dd></div>
+              <div><dt>{{ translationService.translate('reservationTables') }}</dt><dd>{{ summary.tableNames.join(', ') }}</dd></div>
+            </dl>
+            <h3>{{ translationService.translate('simulationSelectedDishes') }}</h3>
+            <ul>
+              @for (entry of summary.entries; track entry.item.id) {
+                <li>
+                  <span>{{ entry.quantity }} × {{ entry.item.name | localizedText }}</span>
+                  <strong>{{ entry.item.price * entry.quantity | price: entry.item.currency }}</strong>
+                </li>
+              }
+            </ul>
+            <p class="simulation-total">
+              <span>{{ translationService.translate('total') }}</span>
+              <strong>{{ summary.total | price: summary.currency }}</strong>
+            </p>
+            <button type="button" class="availability-check" (click)="simulationSummary = null">
+              {{ translationService.translate('simulationEdit') }}
+            </button>
+          </section>
+        } @else {
         <section class="reservation-preview">
           <p class="availability-message" role="status">
             {{ translationService.translate('availabilityPreviewOnly') }}
@@ -134,10 +166,22 @@
               [tableSets]="availability!.tableSets"
               [selectedTableSetId]="selectedTableSetId"
               [readOnly]="!demoAvailability || !availability!.available"
+              [demoDetails]="demoAvailability"
               (tableSetSelected)="selectedTableSetId = $event"
             />
           }
+          @if (isOrderSimulation) {
+            <button
+              type="button"
+              class="reservation-submit"
+              [disabled]="!canConfirmSimulation"
+              (click)="confirmSimulation()"
+            >
+              {{ translationService.translate('simulationConfirm') }}
+            </button>
+          }
         </section>
+        }
       } @else if (isManaging) {
         @defer (when isManaging) {
           <app-reservation-management

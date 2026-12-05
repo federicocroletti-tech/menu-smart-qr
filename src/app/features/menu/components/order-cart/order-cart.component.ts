@@ -1,5 +1,5 @@
 import { AsyncPipe, CommonModule } from '@angular/common';
-import { Component, ElementRef, Input, OnChanges, ViewChild } from '@angular/core';
+import { Component, ElementRef, EventEmitter, Input, OnChanges, Output, ViewChild } from '@angular/core';
 import type { Observable } from 'rxjs';
 
 import type { Client } from '../../../../core/models/client.model';
@@ -20,7 +20,10 @@ import { PricePipe } from '../../../../shared/pipes/price.pipe';
 export class OrderCartComponent implements OnChanges {
   @Input({ required: true }) client!: Client;
   @Input() hasMobileContactBar = false;
+  @Input() demoBookingEnabled = false;
+  @Output() demoBookingRequested = new EventEmitter<HTMLElement>();
   @ViewChild('dialog') private dialogRef?: ElementRef<HTMLElement>;
+  @ViewChild('trigger') private triggerRef?: ElementRef<HTMLElement>;
   isOpen = false;
   private returnFocusTarget: HTMLElement | null = null;
 
@@ -85,6 +88,15 @@ export class OrderCartComponent implements OnChanges {
   closePanel(): void {
     this.isOpen = false;
     setTimeout(() => this.returnFocusTarget?.focus(), 0);
+  }
+
+  startDemoBooking(): void {
+    const trigger = this.triggerRef?.nativeElement;
+    if (!this.demoBookingEnabled || !trigger || this.cart.getEntries().length === 0) {
+      return;
+    }
+    this.isOpen = false;
+    this.demoBookingRequested.emit(trigger);
   }
 
   onDialogKeydown(event: KeyboardEvent): void {

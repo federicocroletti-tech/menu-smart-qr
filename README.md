@@ -221,6 +221,15 @@ dati personali e non crea prenotazioni. Non verifica la configurazione o la
 disponibilità reale dei tenant. Se l'API non è raggiungibile, la demo segnala
 un errore e va riprovata.
 
+Per provare anche i piatti, scegliere **Prova il menu e la prenotazione
+simulata**, aggiungere uno o più piatti e aprire il carrello. Il pulsante
+**Simula prenotazione dal portale** permette di verificare la disponibilità,
+scegliere un tavolo e confermare un riepilogo esclusivamente dimostrativo.
+Il riepilogo non viene inviato né salvato come prenotazione o ordine; WhatsApp
+rimane un'azione separata. Il pulsante compare anche nel menu Pizzeria Vesuvio
+finché il profilo ha prenotazioni disabilitate e documenti contrassegnati come
+demo; non compare negli altri locali o con documenti reali.
+
 Il backoffice include l'editor JSON dei contenuti, pubblicazione delle revisioni,
 QR del locale, gestione operatori e prenotazioni e l'editor aree e tavoli. Non
 include ancora editor guidati per menu, orari, regole o documenti. Per il piano multi-ristorante, i limiti attuali e la

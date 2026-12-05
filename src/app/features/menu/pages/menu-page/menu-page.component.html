@@ -28,6 +28,10 @@
     </app-restaurant-header>
     <app-restaurant-map [client]="client" />
 
+    @if (isOrderSimulationMode) {
+      <p class="demo-mode-notice" role="status">{{ translationService.translate("demoOrderModeNotice") }}</p>
+    }
+
     @if (isOffline) {
       <p class="offline-notice" role="status" aria-live="polite">
         {{ translationService.translate("offlineNotice") }}
@@ -114,10 +118,28 @@
     />
 
     @if (featureFlags["enableOrders"]) {
-      <app-order-cart
-        [client]="client"
-        [hasMobileContactBar]="hasMobileContactBar"
-      />
+      @if (isOrderSimulationMode) {
+        <app-reservation-panel
+          #demoReservation
+          [client]="client"
+          [showTrigger]="false"
+          [availabilityPreviewOnly]="true"
+          [demoAvailability]="true"
+          [enableWhatsappFallback]="false"
+          [simulationOrder]="(orderCartService.entries$ | async) ?? []"
+        />
+        <app-order-cart
+          [client]="client"
+          [hasMobileContactBar]="hasMobileContactBar"
+          [demoBookingEnabled]="true"
+          (demoBookingRequested)="demoReservation.openPanel($event)"
+        />
+      } @else {
+        <app-order-cart
+          [client]="client"
+          [hasMobileContactBar]="hasMobileContactBar"
+        />
+      }
     }
   } @else {
     <app-error-state (retry)="onRetry()" />

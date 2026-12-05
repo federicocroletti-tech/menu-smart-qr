@@ -219,6 +219,40 @@ describe('ReservationPanelComponent', () => {
     expect(createReservationHold).not.toHaveBeenCalled();
   });
 
+  it('confirms only a current demo selection as a local order summary', () => {
+    const component = createComponent();
+    component.client = client;
+    component.availabilityPreviewOnly = true;
+    component.demoAvailability = true;
+    component.simulationOrder = [{
+      item: {
+        id: 'pizza', name: { it: 'Pizza' }, description: { it: '' },
+        price: 8, currency: 'EUR', allergens: [], available: true, recommended: false,
+        vegetarian: false, vegan: false, spicy: false, glutenFree: false, order: 0,
+      },
+      quantity: 2,
+    }];
+    component.date = '2099-12-31';
+    component.time = '20:00';
+    component.availability = availableResponse;
+    component.selectedTableSetId = 'table-set-1';
+    expect(component.canConfirmSimulation).toBe(true);
+    component.confirmSimulation();
+    expect(component.simulationSummary).toMatchObject({
+      partySize: 2, tableNames: ['Table 1'], total: 16,
+    });
+    expect(createReservationHold).not.toHaveBeenCalled();
+    expect(confirmReservation).not.toHaveBeenCalled();
+
+    component.resetAvailability();
+    component.availability = { ...availableResponse, partySize: 3 };
+    component.selectedTableSetId = 'table-set-1';
+    expect(component.canConfirmSimulation).toBe(false);
+    component.availability = availableResponse;
+    component.availabilityPreviewOnly = false;
+    expect(component.canConfirmSimulation).toBe(false);
+  });
+
   it('creates a visible hold and confirms it after the guest accepts', () => {
     const component = createComponent();
     component.client = client;

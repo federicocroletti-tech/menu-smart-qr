@@ -4,11 +4,15 @@
 
 .floor-plan {
   margin: 0 0 0.75rem;
+  padding: 0.75rem;
+  border: 1px solid var(--color-border, #cbd5e1);
+  border-radius: var(--radius-card, 1rem);
+  background: var(--color-surface, #fff);
 }
 
 figcaption {
-  font-weight: 700;
-  margin-bottom: 0.35rem;
+  font-weight: 800;
+  margin-bottom: 0.65rem;
 }
 
 .floor-plan-canvas {
@@ -16,14 +20,37 @@ figcaption {
   width: 100%;
   max-width: 28rem;
   aspect-ratio: 1;
-  background: var(--color-surface, #fff);
-  border-radius: var(--radius-card, 1rem);
+  background-color: var(--color-surface, #fff);
+  background-image: radial-gradient(var(--color-border, #d1d5db) 0.6px, transparent 0.6px);
+  background-size: 12px 12px;
+  border-radius: 0.65rem;
 }
 
 .floor-plan-room {
-  fill: none;
-  stroke: var(--color-border, #cbd5e1);
-  stroke-width: 0.6;
+  fill: transparent;
+  stroke: var(--color-muted, #6b7280);
+  stroke-width: 1;
+}
+
+.demo-room-details {
+  pointer-events: none;
+
+  path {
+    fill: none;
+    stroke: var(--color-muted, #6b7280);
+    stroke-width: 1.2;
+  }
+
+  .demo-window {
+    stroke: var(--color-accent-text, #c62828);
+    stroke-width: 1.8;
+  }
+
+  text {
+    fill: var(--color-muted, #6b7280);
+    font-size: 2.8px;
+    font-weight: 700;
+  }
 }
 
 .floor-plan-statuses {
@@ -38,23 +65,31 @@ figcaption {
 }
 
 .floor-plan-table {
-  rect,
-  ellipse {
-    stroke-width: 0.6;
+  .table-surface {
+    stroke-width: 0.9;
   }
 
   text {
-    font-size: 4px;
     font-weight: 700;
     pointer-events: none;
     fill: var(--color-text, #212121);
   }
 
+  .table-seats {
+    font-weight: 500;
+  }
+
+  .demo-chairs {
+    fill: var(--color-border, #d1d5db);
+    stroke: var(--color-muted, #6b7280);
+    stroke-width: 0.45;
+    pointer-events: none;
+  }
+
   &.is-available {
-    rect,
-    ellipse {
-      fill: var(--color-chip-background, #f3f4f6);
-      stroke: var(--color-accent-text, #c62828);
+    .table-surface {
+      fill: color-mix(in srgb, var(--color-success, #15803d) 12%, var(--color-surface, #fff));
+      stroke: var(--color-success, #15803d);
     }
   }
 
@@ -62,24 +97,21 @@ figcaption {
     cursor: pointer;
   }
 
-  &.is-interactive:hover rect,
-  &.is-interactive:hover ellipse {
+  &.is-interactive:hover .table-surface {
     stroke-width: 1.2;
   }
 
   &.is-interactive:focus-visible {
     outline: none;
 
-    rect,
-    ellipse {
+    .table-surface {
       stroke-width: 1.6;
       stroke-dasharray: 2 1;
     }
   }
 
   &.is-selected {
-    rect,
-    ellipse {
+    .table-surface {
       fill: var(--color-primary, #c62828);
       stroke: var(--color-primary, #c62828);
     }
@@ -90,11 +122,21 @@ figcaption {
   }
 
   &.is-unavailable {
-    rect,
-    ellipse {
-      fill: none;
+    .table-surface {
+      fill: var(--color-surface, #fff);
       stroke: var(--color-muted, #6b7280);
       stroke-dasharray: 1.5 1.5;
+    }
+
+    &[data-status="occupied"] .table-surface {
+      fill: color-mix(in srgb, var(--color-danger, #b91c1c) 16%, var(--color-surface, #fff));
+      stroke: var(--color-danger, #b91c1c);
+      stroke-dasharray: none;
+    }
+
+    &[data-status="blocked"] .table-surface {
+      fill: color-mix(in srgb, var(--color-muted, #6b7280) 20%, var(--color-surface, #fff));
+      stroke: var(--color-muted, #6b7280);
     }
 
     text {
@@ -156,12 +198,29 @@ figcaption {
   border-radius: 0.2rem;
   background: var(--color-chip-background, #f3f4f6);
 
+  &.available {
+    background: color-mix(in srgb, var(--color-success, #15803d) 12%, var(--color-surface, #fff));
+    border-color: var(--color-success, #15803d);
+  }
+
   &.selected {
     background: var(--color-primary, #c62828);
+    border-color: var(--color-primary, #c62828);
   }
 
   &.unavailable {
     background: none;
     border: 2px dashed var(--color-muted, #6b7280);
+  }
+
+  &.occupied {
+    background: color-mix(in srgb, var(--color-danger, #b91c1c) 16%, var(--color-surface, #fff));
+    border-color: var(--color-danger, #b91c1c);
+  }
+
+  &.blocked {
+    background: color-mix(in srgb, var(--color-muted, #6b7280) 20%, var(--color-surface, #fff));
+    border-color: var(--color-muted, #6b7280);
+    border-style: dashed;
   }
 }
