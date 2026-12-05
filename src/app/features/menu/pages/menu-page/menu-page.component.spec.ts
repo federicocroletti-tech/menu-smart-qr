@@ -73,6 +73,32 @@ describe('MenuPageComponent', () => {
     const currentUrl = `${window.location.pathname}${window.location.search}`;
     window.history.replaceState({}, '', '/?reservationPreview=1');
     expect(fixture.componentInstance.isAvailabilityPreviewMode).toBe(true);
+    const demoClient = createClient('pizzeria-vesuvio');
+    demoClient.settings.featureFlags['enableReservations'] = false;
+    demoClient.reservations = {
+      enabled: false,
+      bookingTermsVersion: 'demo-terms-v1',
+      privacyNoticeVersion: 'demo-privacy-v1',
+    };
+    fixture.componentInstance.client = demoClient;
+    expect(fixture.componentInstance.isOrderSimulationMode).toBe(true);
+    fixture.componentInstance.client = { ...demoClient, id: 'bar-milano' };
+    expect(fixture.componentInstance.isOrderSimulationMode).toBe(false);
+    fixture.componentInstance.client = {
+      ...demoClient,
+      reservations: { ...demoClient.reservations, bookingTermsVersion: 'approved-terms-v1' },
+    };
+    expect(fixture.componentInstance.isOrderSimulationMode).toBe(false);
+    fixture.componentInstance.client = {
+      ...demoClient,
+      reservations: { ...demoClient.reservations, enabled: true },
+    };
+    expect(fixture.componentInstance.isOrderSimulationMode).toBe(false);
+    fixture.componentInstance.client = {
+      ...demoClient,
+      settings: { ...demoClient.settings, featureFlags: { enableReservations: true } },
+    };
+    expect(fixture.componentInstance.isOrderSimulationMode).toBe(false);
     window.history.replaceState({}, '', currentUrl || '/');
   });
 

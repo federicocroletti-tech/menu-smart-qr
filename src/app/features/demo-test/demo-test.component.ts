@@ -23,7 +23,7 @@ import { ReservationPanelComponent } from '../menu/components/reservation-panel/
         [demoAvailability]="true"
         [enableWhatsappFallback]="false"
       />
-      <p><a href="/">{{ translationService.translate('demoTestMenuLink') }}</a></p>
+      <p><a href="/r/pizzeria-vesuvio">{{ translationService.translate('demoTestMenuLink') }}</a></p>
     </main>
   `,
   styles: [`

@@ -95,7 +95,11 @@ describe('FloorPlanComponent', () => {
     const tables = (fixture.nativeElement as HTMLElement).querySelectorAll<SVGGElement>('.floor-plan-table');
     expect(tables[0].getAttribute('role')).toBe('img');
     expect(tables[1].getAttribute('aria-label')).toContain('floorTableOccupied');
+    expect(tables[1].getAttribute('data-status')).toBeNull();
     tables[0].dispatchEvent(new Event('click'));
     expect(emitted).toEqual([]);
+    fixture.componentRef.setInput('demoDetails', true);
+    fixture.detectChanges();
+    expect(tables[1].getAttribute('data-status')).toBe('occupied');
   });
 });

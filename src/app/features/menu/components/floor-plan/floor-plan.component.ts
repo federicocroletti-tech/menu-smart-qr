@@ -16,6 +16,7 @@ export class FloorPlanComponent {
   @Input() tableSets: AvailableTableSet[] = [];
   @Input() selectedTableSetId = '';
   @Input() readOnly = false;
+  @Input() demoDetails = false;
   @Output() tableSetSelected = new EventEmitter<string>();
 
   readonly viewSize = VIEW_SIZE;
@@ -46,6 +47,10 @@ export class FloorPlanComponent {
     const centerX = (table.x + table.width / 2) * VIEW_SIZE;
     const centerY = (table.y + table.height / 2) * VIEW_SIZE;
     return `rotate(${table.rotation} ${centerX} ${centerY})`;
+  }
+
+  labelSize(table: FloorPlanTable): number {
+    return Math.max(0.6, Math.min(4.5, table.width * VIEW_SIZE / (Math.max(1, table.name.length) * 0.65), table.height * VIEW_SIZE * 0.24));
   }
 
   ariaLabel(table: FloorPlanTable): string {

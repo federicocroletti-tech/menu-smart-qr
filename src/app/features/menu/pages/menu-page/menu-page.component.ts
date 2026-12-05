@@ -191,6 +191,17 @@ export class MenuPageComponent implements OnInit, OnDestroy {
     );
   }
 
+  get isOrderSimulationMode(): boolean {
+    const reservations = this.client?.reservations;
+    return Boolean(
+      this.client?.id === "pizzeria-vesuvio" &&
+      this.featureFlags["enableReservations"] === false &&
+      reservations?.enabled === false &&
+      reservations.bookingTermsVersion?.startsWith("demo-") &&
+      reservations.privacyNoticeVersion?.startsWith("demo-"),
+    );
+  }
+
   get demoModeNotice(): string {
     return this.translationService.translate("demoModeNotice");
   }
