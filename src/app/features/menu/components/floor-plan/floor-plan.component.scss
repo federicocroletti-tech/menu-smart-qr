@@ -26,6 +26,17 @@ figcaption {
   stroke-width: 0.6;
 }
 
+.floor-plan-statuses {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.25rem 1rem;
+  padding: 0;
+  margin: 0.5rem 0 0;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--color-text, #212121);
+}
+
 .floor-plan-table {
   rect,
   ellipse {
@@ -40,8 +51,6 @@ figcaption {
   }
 
   &.is-available {
-    cursor: pointer;
-
     rect,
     ellipse {
       fill: var(--color-chip-background, #f3f4f6);
@@ -49,12 +58,16 @@ figcaption {
     }
   }
 
-  &.is-available:hover rect,
-  &.is-available:hover ellipse {
+  &.is-interactive {
+    cursor: pointer;
+  }
+
+  &.is-interactive:hover rect,
+  &.is-interactive:hover ellipse {
     stroke-width: 1.2;
   }
 
-  &.is-available:focus-visible {
+  &.is-interactive:focus-visible {
     outline: none;
 
     rect,
@@ -105,6 +118,35 @@ figcaption {
   display: inline-flex;
   align-items: center;
   gap: 0.35rem;
+}
+
+.floor-plan-choices {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.75rem;
+}
+
+.floor-plan-choices p {
+  flex-basis: 100%;
+  margin: 0;
+  font-weight: 600;
+}
+
+.floor-plan-choices button {
+  min-height: 44px;
+  padding: 0.5rem 0.75rem;
+  border: 1px solid var(--color-border, #cbd5e1);
+  border-radius: var(--radius-control, 0.65rem);
+  background: var(--color-surface, #fff);
+  color: var(--color-text, #212121);
+  cursor: pointer;
+}
+
+.floor-plan-explanation {
+  margin: 0.5rem 0 0;
+  color: var(--color-muted, #4b5563);
+  font-size: 0.85rem;
 }
 
 .swatch {

@@ -12,7 +12,7 @@ La validazione del wall time usa il fuso del ristorante: rifiuta minuti già tra
 
 La UI cliente ora crea un hold prima della conferma e ne mostra la scadenza con conto alla rovescia e i nomi dei tavoli restituiti dall'API; permette l'assegnazione al ristorante o la selezione di un tavolo disponibile. Il codice ricevuto consente di recuperare i dettagli e richiedere la cancellazione dall'interfaccia. Quando la prenotazione online non è configurata o fallisce, un link WhatsApp prepara una richiesta non vincolante; è disattivabile con `enableReservationWhatsappFallback` o `reservations.whatsappFallbackEnabled`. La UI non presenta la richiesta WhatsApp come prenotazione confermata. Queste interazioni frontend hanno test unitari mirati; l'integrazione PostgreSQL end-to-end resta soggetta alla procedura di verifica riportata sotto.
 
-Non esiste ancora un backoffice o un'API autenticata per modificare autonomamente menu e configurazioni. I tavoli aggiunti dalla migrazione `005` sono dati dimostrativi solo per Pizzeria Vesuvio, non una planimetria reale. Notifiche automatiche e pagamenti non sono implementati.
+Il backoffice autenticato permette la gestione dei contenuti e della pianta. I tavoli aggiunti dalla migrazione `005` sono dati dimostrativi solo per Pizzeria Vesuvio, non una planimetria reale: ogni gestore deve configurare e verificare i dati del proprio locale. La consegna automatica delle notifiche e i pagamenti non sono implementati.
 
 ## Flusso cliente proposto
 
@@ -65,7 +65,7 @@ Le route cliente, membership, lista staff e gestione prenotazioni sono implement
 
 | Metodo e percorso | Stato | Uso ed esito principale |
 |---|---|---|
-| `GET /api/v1/restaurants/{restaurantId}/availability?date=&time=&partySize=` | Implementata e verificata live per il demo Pizzeria Vesuvio | Cerca una data e ora specifiche; durata e regole vengono risolte dal server. L'esito non garantisce il tavolo. |
+| `GET /api/v1/restaurants/{restaurantId}/availability?date=&time=&partySize=` | Implementata | Cerca una data e ora specifiche; restituisce le combinazioni ammesse e una pianta con geometrie e stati, senza dati degli ospiti. L'esito non garantisce il tavolo. |
 | `POST /api/v1/restaurants/{restaurantId}/reservation-holds` | Implementata; test end-to-end live da eseguire | Richiede configurazione booking attiva, due URL HTTPS e versioni coerenti, oltre a una chiave idempotente. Restituisce scadenza, tavoli e token. |
 | `POST /api/v1/reservation-holds/release` | Implementata; test PostgreSQL end-to-end disponibile | Rilascia in modo idempotente un hold non confermato usando il token nel body, non nell'URL. |
 | `POST /api/v1/reservations` | Implementata; test end-to-end live da eseguire | Richiede hold attivo, accettazioni esplicite e le versioni correnti dei due documenti; restituisce lo stesso codice sui replay della conferma valida. |
@@ -99,6 +99,7 @@ Conferme, modifiche e cancellazioni scrivono un outbox transazionale in `notific
 - Validare sul server apertura, turno, chiusure, slot configurabili, durata e riassetto. Lo slot di arrivo non equivale alla durata occupata.
 - Calcolare soluzioni da capienza e combinazioni configurate, escludendo prenotazioni attive, prenotazioni manuali e blocchi.
 - L'endpoint di ricerca e informativo; la creazione dell'hold ripete tutte le verifiche in transazione.
+- La pianta rappresenta solo i tavoli attivi e distingue disponibile, prenotazione in corso, occupato, bloccato, chiuso, non prenotabile online e inadatto al numero di persone. Un tavolo disponibile può essere selezionabile soltanto come parte di una combinazione; quando ci sono più soluzioni l'ospite sceglie quale usare. La mappa è visibile anche quando nessuna soluzione è disponibile, senza consentire la scelta.
 - Il servizio implementa lock delle righe tavolo in ordine deterministico e la migrazione definisce un vincolo di esclusione GiST sugli intervalli attivi. Una collisione concorrente e gestita come conflitto; questa proprieta non e stata ancora verificata su PostgreSQL reale.
 - La scadenza viene controllata nel servizio e pulita da un job periodico. Hold scaduti restituiscono `410` sia in conferma sia in rilascio; una conferma ripetuta resta idempotente, mentre replay di hold scaduto e doppia cancellazione sono conflitti espliciti. La durata e configurabile tra 5 e 10 minuti; lo schema usa 7 minuti come valore iniziale.
 - Chiavi idempotenti per creazione/conferma; nessuna riga per minuto, gli slot sono configurabili a 15 o 30 minuti.

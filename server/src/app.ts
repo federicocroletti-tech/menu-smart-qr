@@ -273,6 +273,65 @@ const editableContentSchema = z.object({
   menuCategories: z.record(z.string(), z.unknown()),
 }).strict();
 
+const coordinateSchema = z.number().min(0).max(1).refine(
+  (value) => Math.abs(value * 100_000 - Math.round(value * 100_000)) < 1e-7,
+);
+const floorPlanTableSchema = z.object({
+  id: uuidSchema.optional(),
+  name: z.string().trim().min(1).max(100),
+  shape: z.enum(["rectangular", "square", "round"]),
+  x: coordinateSchema,
+  y: coordinateSchema,
+  width: coordinateSchema.refine((value) => value > 0),
+  height: coordinateSchema.refine((value) => value > 0),
+  rotation: z.number().int().min(0).max(359),
+  minCapacity: z.number().int().min(1).max(100),
+  standardCapacity: z.number().int().min(1).max(100),
+  maxCapacity: z.number().int().min(1).max(100),
+  combinable: z.boolean(),
+  onlineBookable: z.boolean(),
+  active: z.boolean(),
+}).strict().superRefine((table, context) => {
+  if (table.minCapacity > table.standardCapacity || table.standardCapacity > table.maxCapacity) {
+    context.addIssue({ code: "custom", message: "Invalid capacity range" });
+  }
+  if (Math.round(table.x * 100_000) + Math.round(table.width * 100_000) > 100_000 ||
+      Math.round(table.y * 100_000) + Math.round(table.height * 100_000) > 100_000) {
+    context.addIssue({ code: "custom", message: "Table must fit within the area" });
+  }
+});
+const floorPlanSchema = z.object({
+  version: z.string().regex(/^[a-f0-9]{64}$/),
+  areas: z.array(z.object({
+    id: uuidSchema.optional(),
+    name: z.string().trim().min(1).max(100),
+    onlineBookable: z.boolean(),
+    tables: z.array(floorPlanTableSchema).max(200),
+  }).strict()).max(100),
+}).strict().superRefine((plan, context) => {
+  const areaIds = new Set<string>();
+  const tableIds = new Set<string>();
+  const areaNames = new Set<string>();
+  let tableCount = 0;
+  for (const area of plan.areas) {
+    if ((area.id && areaIds.has(area.id.toLowerCase())) || areaNames.has(area.name)) {
+      context.addIssue({ code: "custom", message: "Area identifiers and names must be unique" });
+    }
+    if (area.id) areaIds.add(area.id.toLowerCase());
+    areaNames.add(area.name);
+    const names = new Set<string>();
+    for (const table of area.tables) {
+      tableCount += 1;
+      if ((table.id && tableIds.has(table.id.toLowerCase())) || names.has(table.name)) {
+        context.addIssue({ code: "custom", message: "Table identifiers and names must be unique" });
+      }
+      if (table.id) tableIds.add(table.id.toLowerCase());
+      names.add(table.name);
+    }
+  }
+  if (tableCount > 500) context.addIssue({ code: "custom", message: "Too many tables" });
+});
+
 const publishContentSchema = z.object({
   revision: z.number().int().min(1),
 }).strict();
@@ -727,6 +786,49 @@ export function createApp(
         return;
       }
       response.status(200).json({ tables });
+    }),
+  );
+
+  app.get(
+    "/api/v1/admin/restaurants/:restaurantId/floor-plan",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      if (!user || !restaurantId.success) {
+        response.status(!user ? 401 : 400).json({ error: !user ? "Authentication required" : "Invalid restaurant identifier" });
+        return;
+      }
+      const plan = await tenantStore.getFloorPlan?.(user.id, restaurantId.data);
+      if (!plan) {
+        response.status(404).json({ error: "Restaurant not found" });
+        return;
+      }
+      response.status(200).json(plan);
+    }),
+  );
+
+  app.put(
+    "/api/v1/admin/restaurants/:restaurantId/floor-plan",
+    requireAuthentication(tokenVerifier),
+    asyncHandler(async (request, response) => {
+      const user = request.authenticatedUser;
+      const restaurantId = restaurantIdSchema.safeParse(getPathParameter(request, "restaurantId"));
+      const plan = floorPlanSchema.safeParse(request.body);
+      if (!user) {
+        response.status(401).json({ error: "Authentication required" });
+        return;
+      }
+      if (!restaurantId.success || !plan.success) {
+        response.status(400).json({ error: "Invalid floor plan" });
+        return;
+      }
+      const saved = await tenantStore.saveFloorPlan?.(user.id, restaurantId.data, plan.data);
+      if (!saved) {
+        response.status(404).json({ error: "Restaurant not found" });
+        return;
+      }
+      response.status(200).json(saved);
     }),
   );
 

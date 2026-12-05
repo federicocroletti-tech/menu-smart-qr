@@ -2,6 +2,8 @@ import type { Pool, PoolClient, QueryResultRow } from "pg";
 
 import {
   findAvailableTableSets,
+  isActiveOccupancy,
+  overlaps,
   type Occupancy,
   type TableCapacity,
   type TableCombination,
@@ -28,6 +30,8 @@ interface TableRow extends QueryResultRow {
   standard_capacity: number;
   max_capacity: number;
   online_bookable: boolean;
+  area_online_bookable: boolean;
+  closed: boolean;
   dining_area_id: string;
   area_name: string;
   shape: FloorPlanTable["shape"];
@@ -98,6 +102,7 @@ export interface FloorPlanTable {
   rotation: number;
   minCapacity: number;
   maxCapacity: number;
+  status: "available" | "held" | "occupied" | "blocked" | "closed" | "not_bookable" | "unsuitable";
   /** Id of the single-table set selecting this table, or null if it cannot be booked alone now. */
   tableSetId: string | null;
 }
@@ -349,6 +354,15 @@ export async function findAvailability(
             t.standard_capacity,
             t.max_capacity,
             t.online_bookable,
+            a.online_bookable AS area_online_bookable,
+            EXISTS (
+              SELECT 1
+              FROM closures c
+              WHERE c.restaurant_id = $1
+                AND (c.dining_area_id = a.id OR c.table_id = t.id)
+                AND c.starts_at < $3
+                AND c.ends_at > $2
+            ) AS closed,
             t.dining_area_id,
             a.name AS area_name,
             t.shape,
@@ -360,20 +374,7 @@ export async function findAvailability(
      FROM restaurant_tables t
      JOIN dining_areas a ON a.id = t.dining_area_id
      WHERE a.restaurant_id = $1
-       AND a.online_bookable
        AND t.active
-       AND t.online_bookable
-       AND NOT EXISTS (
-         SELECT 1
-         FROM closures c
-         WHERE c.restaurant_id = $1
-           AND (
-             c.dining_area_id = a.id
-             OR c.table_id = t.id
-           )
-           AND c.starts_at < $3
-           AND c.ends_at > $2
-       )
      ORDER BY t.name, t.id`,
     [request.restaurantId, timing.startsAt, timing.endsAt],
   );
@@ -432,7 +433,9 @@ export async function findAvailability(
     ),
   ]);
 
-  const tables: TableCapacity[] = tablesResult.rows.map((table) => ({
+  const tables: TableCapacity[] = tablesResult.rows
+    .filter((table) => table.area_online_bookable && table.online_bookable && !table.closed)
+    .map((table) => ({
     id: table.id,
     minCapacity: table.min_capacity,
     standardCapacity: table.standard_capacity,
@@ -475,9 +478,34 @@ export async function findAvailability(
       .filter((tableSet) => tableSet.tableIds.length === 1)
       .map((tableSet) => [tableSet.tableIds[0], tableSet.id]),
   );
+  const eligibleTableIds = new Set(tableSets.flatMap((tableSet) => tableSet.tableIds));
+  const activeOccupancies = occupancies.filter((occupancy) =>
+    isActiveOccupancy(occupancy, now) &&
+    overlaps(timing.startsAt, timing.endsAt, occupancy.startsAt, occupancy.endsAt),
+  );
+  const occupiedIds = new Set(
+    activeOccupancies.filter((occupancy) => occupancy.status === "confirmed" || occupancy.status === "seated")
+      .map((occupancy) => occupancy.tableId),
+  );
+  const heldIds = new Set(
+    activeOccupancies.filter((occupancy) => occupancy.status === "holding" || occupancy.status === "awaiting_guarantee")
+      .map((occupancy) => occupancy.tableId),
+  );
+  const blockedIds = new Set(
+    activeOccupancies.filter((occupancy) => occupancy.status === "blocked")
+      .map((occupancy) => occupancy.tableId),
+  );
   const areas = new Map<string, string>();
   const floorTables = tablesResult.rows.map((table): FloorPlanTable => {
     areas.set(table.dining_area_id, table.area_name);
+    const status: FloorPlanTable["status"] =
+      !table.area_online_bookable || !table.online_bookable ? "not_bookable"
+        : table.closed ? "closed"
+          : blockedIds.has(table.id) ? "blocked"
+            : occupiedIds.has(table.id) ? "occupied"
+              : heldIds.has(table.id) ? "held"
+                : eligibleTableIds.has(table.id) ? "available"
+                  : "unsuitable";
     return {
       id: table.id,
       name: table.name,
@@ -490,6 +518,7 @@ export async function findAvailability(
       rotation: table.rotation,
       minCapacity: table.min_capacity,
       maxCapacity: table.max_capacity,
+      status,
       tableSetId: singleTableSets.get(table.id) ?? null,
     };
   });

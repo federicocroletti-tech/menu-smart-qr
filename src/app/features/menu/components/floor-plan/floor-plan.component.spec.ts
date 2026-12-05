@@ -1,6 +1,6 @@
 import { TestBed } from '@angular/core/testing';
 
-import type { FloorPlan } from '../../../../core/services/reservation-api.service';
+import type { AvailableTableSet, FloorPlan } from '../../../../core/services/reservation-api.service';
 import { FloorPlanComponent } from './floor-plan.component';
 
 describe('FloorPlanComponent', () => {
@@ -11,10 +11,15 @@ describe('FloorPlanComponent', () => {
       { id: 't2', name: 'T2', areaId: 'a', shape: 'round', x: 0.5, y: 0.1, width: 0.2, height: 0.2, rotation: 45, minCapacity: 1, maxCapacity: 4, tableSetId: null },
     ],
   };
+  const single: AvailableTableSet = {
+    id: 's1', tableIds: ['t1'], tableNames: ['T1'],
+    minCapacity: 1, standardCapacity: 2, maxCapacity: 2,
+  };
 
   function create() {
     const fixture = TestBed.createComponent(FloorPlanComponent);
     fixture.componentRef.setInput('floorPlan', floorPlan);
+    fixture.componentRef.setInput('tableSets', [single]);
     fixture.detectChanges();
     return fixture;
   }
@@ -44,5 +49,53 @@ describe('FloorPlanComponent', () => {
 
     expect(first.getAttribute('aria-pressed')).toBe('true');
     expect(second.getAttribute('transform')).toBe('rotate(45 60 20)');
+  });
+
+  it('allows choosing a combination and highlights all its tables', () => {
+    const fixture = create();
+    fixture.componentRef.setInput('floorPlan', {
+      ...floorPlan,
+      tables: floorPlan.tables.map((table) => ({ ...table, status: 'available' })),
+    });
+    const combination: AvailableTableSet = {
+      id: 'pair', tableIds: ['t1', 't2'], tableNames: ['T1', 'T2'],
+      minCapacity: 2, standardCapacity: 4, maxCapacity: 6,
+    };
+    fixture.componentRef.setInput('tableSets', [single, combination]);
+    fixture.detectChanges();
+    const emitted: string[] = [];
+    fixture.componentInstance.tableSetSelected.subscribe((id) => emitted.push(id));
+    const element = fixture.nativeElement as HTMLElement;
+    element.querySelector<SVGGElement>('.floor-plan-table')!.dispatchEvent(new Event('click'));
+    fixture.detectChanges();
+    const buttons = element.querySelectorAll<HTMLButtonElement>('.floor-plan-choices button');
+    expect(buttons.length).toBe(2);
+    buttons[1].click();
+    expect(emitted).toEqual(['pair']);
+    fixture.componentRef.setInput('selectedTableSetId', 'pair');
+    fixture.detectChanges();
+    const tables = element.querySelectorAll<SVGGElement>('.floor-plan-table');
+    expect(tables[0].getAttribute('aria-pressed')).toBe('true');
+    expect(tables[1].getAttribute('aria-pressed')).toBe('true');
+  });
+
+  it('shows statuses without allowing selection in preview mode', () => {
+    const fixture = create();
+    fixture.componentRef.setInput('readOnly', true);
+    fixture.componentRef.setInput('floorPlan', {
+      ...floorPlan,
+      tables: [
+        { ...floorPlan.tables[0], status: 'available' },
+        { ...floorPlan.tables[1], status: 'occupied' },
+      ],
+    });
+    fixture.detectChanges();
+    const emitted: string[] = [];
+    fixture.componentInstance.tableSetSelected.subscribe((id) => emitted.push(id));
+    const tables = (fixture.nativeElement as HTMLElement).querySelectorAll<SVGGElement>('.floor-plan-table');
+    expect(tables[0].getAttribute('role')).toBe('img');
+    expect(tables[1].getAttribute('aria-label')).toContain('floorTableOccupied');
+    tables[0].dispatchEvent(new Event('click'));
+    expect(emitted).toEqual([]);
   });
 });

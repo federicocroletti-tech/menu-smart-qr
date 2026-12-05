@@ -11,9 +11,10 @@
       @for (table of tablesOf(area.id); track table.id) {
         <g
           class="floor-plan-table"
-          [class.is-available]="isSelectable(table)"
+          [class.is-available]="isAvailable(table)"
+          [class.is-interactive]="isSelectable(table)"
           [class.is-selected]="isSelected(table)"
-          [class.is-unavailable]="!isSelectable(table)"
+          [class.is-unavailable]="!isAvailable(table)"
           [attr.transform]="transform(table)"
           [attr.role]="isSelectable(table) ? 'button' : 'img'"
           [attr.tabindex]="isSelectable(table) ? 0 : null"
@@ -22,6 +23,7 @@
           (click)="select(table)"
           (keydown)="onKeydown($event, table)"
         >
+          <title>{{ ariaLabel(table) }}</title>
           @if (table.shape === 'round') {
             <ellipse
               [attr.cx]="(table.x + table.width / 2) * viewSize"
@@ -47,10 +49,26 @@
         </g>
       }
     </svg>
+    <ul class="floor-plan-statuses">
+      @for (table of tablesOf(area.id); track table.id) {
+        <li>{{ table.name }}: {{ translationService.translate(statusKey(table)) }}</li>
+      }
+    </ul>
   </figure>
+}
+@if (choices.length) {
+  <div class="floor-plan-choices" role="group" [attr.aria-label]="translationService.translate('floorPlanChooseCombination')">
+    <p>{{ translationService.translate('floorPlanChooseCombination') }}</p>
+    @for (set of choices; track set.id) {
+      <button type="button" (click)="chooseSet(set.id)">
+        {{ set.tableNames?.join(', ') || set.tableIds.join(', ') }} · {{ set.minCapacity }}–{{ set.maxCapacity }}
+      </button>
+    }
+  </div>
 }
 <ul class="floor-plan-legend" aria-hidden="true">
   <li><span class="swatch available"></span>{{ translationService.translate('floorTableAvailable') }}</li>
   <li><span class="swatch selected"></span>{{ translationService.translate('floorTableSelected') }}</li>
   <li><span class="swatch unavailable"></span>{{ translationService.translate('floorTableUnavailable') }}</li>
 </ul>
+<p class="floor-plan-explanation">{{ translationService.translate('floorPlanStatusExplanation') }}</p>

@@ -155,9 +155,10 @@ test("guest books, retrieves and cancels the confirmed reservation", async ({
   expect(errors).toEqual([]);
 });
 
-test("guest picks a table from the floor plan and the hold uses that table", async ({
+test("guest picks a table combination on the floor plan and the hold uses it", async ({
   page,
 }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
   const errors: string[] = [];
   page.on("pageerror", (error) => errors.push(error.message));
   await serveRestaurant(page);
@@ -194,13 +195,17 @@ test("guest picks a table from the floor plan and the hold uses that table", asy
           partySize: 2,
           durationMinutes: 120,
           available: true,
-          tableSets: [set("t1", "T1"), set("t2", "T2")],
+          tableSets: [
+            set("t1", "T1"),
+            set("t2", "T2"),
+            { id: "pair", tableIds: ["t1", "t2"], tableNames: ["T1", "T2"], minCapacity: 2, standardCapacity: 4, maxCapacity: 8 },
+          ],
           floorPlan: {
             areas: [{ id: "area-1", name: "Sala" }],
             tables: [
               table("t1", "T1", 0.1, "set-t1"),
               table("t2", "T2", 0.4, "set-t2"),
-              table("t3", "T3", 0.7, null),
+              { ...table("t3", "T3", 0.7, null), status: "blocked" },
             ],
           },
         },
@@ -211,8 +216,8 @@ test("guest picks a table from the floor plan and the hold uses that table", asy
         json: {
           holdToken: "test-hold",
           expiresAt: new Date(Date.now() + 300_000).toISOString(),
-          tableIds: ["t2"],
-          tableNames: ["T2"],
+          tableIds: ["t1", "t2"],
+          tableNames: ["T1", "T2"],
         },
       });
     } else {
@@ -230,14 +235,17 @@ test("guest picks a table from the floor plan and the hold uses that table", asy
     .getByRole("button", { name: "Verifica disponibilità", exact: true })
     .click();
   await dialog.getByLabel("Scelgo il tavolo").check();
-  await expect(dialog.getByRole("img", { name: /^T3,/ })).toBeVisible();
+  await expect(dialog.getByRole("img", { name: /^T3,.*Bloccato/ })).toBeVisible();
+  await expect(dialog.getByText("T3: Bloccato")).toBeVisible();
   const t2 = dialog.getByRole("button", { name: /^T2,/ });
   await t2.focus();
   await page.keyboard.press("Enter");
+  await dialog.getByRole("group", { name: "Scegli una combinazione di tavoli" })
+    .getByRole("button", { name: /T1, T2/ }).click();
   await expect(t2).toHaveAttribute("aria-pressed", "true");
   await expect(dialog.getByRole("button", { name: /^T1,/ })).toHaveAttribute(
     "aria-pressed",
-    "false",
+    "true",
   );
   await dialog.getByLabel("Nome", { exact: true }).fill("Ospite Test");
   await dialog.getByLabel("Telefono", { exact: true }).fill("+390000000000");
@@ -249,7 +257,36 @@ test("guest picks a table from the floor plan and the hold uses that table", asy
   await expect(dialog.getByText("T2", { exact: false }).first()).toBeVisible();
   expect(holdBody).toMatchObject({
     allocationMode: "guest_selected",
-    tableIds: ["t2"],
+    tableIds: ["t1", "t2"],
   });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth)).toBe(true);
   expect(errors).toEqual([]);
+});
+
+test("shows the reason on a read-only plan when no table is available", async ({ page }) => {
+  await serveRestaurant(page);
+  await page.route("https://api.e2e.test/api/v1/**/availability?*", (route) =>
+    route.fulfill({
+      json: {
+        date: "2099-12-31", time: "20:00", partySize: 2, durationMinutes: 120,
+        available: false, tableSets: [],
+        floorPlan: {
+          areas: [{ id: "area", name: "Sala" }],
+          tables: [{
+            id: "t1", name: "T1", areaId: "area", shape: "square",
+            x: 0.1, y: 0.1, width: 0.2, height: 0.2, rotation: 0,
+            minCapacity: 1, maxCapacity: 4, tableSetId: null, status: "occupied",
+          }],
+        },
+      },
+    }),
+  );
+  await page.goto("/");
+  await page.getByRole("button", { name: "Prenota un tavolo", exact: true }).click();
+  const dialog = page.getByRole("dialog");
+  await dialog.getByLabel("Data", { exact: true }).fill("2099-12-31");
+  await dialog.getByLabel("Ora", { exact: true }).fill("20:00");
+  await dialog.getByRole("button", { name: "Verifica disponibilità", exact: true }).click();
+  await expect(dialog.getByText("T1: Occupato")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: /^T1,/ })).toHaveCount(0);
 });

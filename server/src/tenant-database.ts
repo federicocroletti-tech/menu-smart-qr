@@ -73,6 +73,35 @@ export interface RestaurantTableRecord {
   maxCapacity: number;
 }
 
+export interface FloorPlanTable {
+  id?: string;
+  name: string;
+  shape: "rectangular" | "square" | "round";
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  minCapacity: number;
+  standardCapacity: number;
+  maxCapacity: number;
+  combinable: boolean;
+  onlineBookable: boolean;
+  active: boolean;
+}
+
+export interface FloorPlanArea {
+  id?: string;
+  name: string;
+  onlineBookable: boolean;
+  tables: FloorPlanTable[];
+}
+
+export interface AdminFloorPlan {
+  version: string;
+  areas: FloorPlanArea[];
+}
+
 export interface AvailabilityRuleUpdate {
   holdMinutes: number;
   maximumPartySize: number;
@@ -154,6 +183,12 @@ export interface TenantStore {
     userId: string,
     restaurantId: string,
   ): Promise<RestaurantTableRecord[] | null>;
+  getFloorPlan?(userId: string, restaurantId: string): Promise<AdminFloorPlan | null>;
+  saveFloorPlan?(
+    userId: string,
+    restaurantId: string,
+    plan: AdminFloorPlan,
+  ): Promise<AdminFloorPlan | null>;
   createStaffReservation(
     userId: string,
     restaurantId: string,
@@ -342,6 +377,67 @@ export async function provisionRestaurant(
   }
 }
 
+async function loadFloorPlan(client: PoolClient, restaurantId: string): Promise<AdminFloorPlan> {
+  const areas = await client.query<{
+    id: string; name: string; online_bookable: boolean;
+  }>(
+    `SELECT id::text, name, online_bookable FROM dining_areas
+     WHERE restaurant_id = $1 ORDER BY id`,
+    [restaurantId],
+  );
+  const tables = await client.query<{
+    id: string; dining_area_id: string; name: string;
+    shape: FloorPlanTable["shape"]; x: string; y: string; width: string; height: string;
+    rotation: number; min_capacity: number; standard_capacity: number; max_capacity: number;
+    combinable: boolean; online_bookable: boolean; active: boolean;
+  }>(
+    `SELECT t.id::text, t.dining_area_id::text, t.name, t.shape,
+            t.x, t.y, t.width, t.height, t.rotation, t.min_capacity,
+            t.standard_capacity, t.max_capacity, t.combinable, t.online_bookable, t.active
+     FROM restaurant_tables t JOIN dining_areas a ON a.id = t.dining_area_id
+     WHERE a.restaurant_id = $1 ORDER BY t.id`,
+    [restaurantId],
+  );
+  const result: FloorPlanArea[] = areas.rows.map((area) => ({
+    id: area.id,
+    name: area.name,
+    onlineBookable: area.online_bookable,
+    tables: tables.rows.filter((table) => table.dining_area_id === area.id).map((table) => ({
+      id: table.id,
+      name: table.name,
+      shape: table.shape,
+      x: Number(table.x),
+      y: Number(table.y),
+      width: Number(table.width),
+      height: Number(table.height),
+      rotation: table.rotation,
+      minCapacity: table.min_capacity,
+      standardCapacity: table.standard_capacity,
+      maxCapacity: table.max_capacity,
+      combinable: table.combinable,
+      onlineBookable: table.online_bookable,
+      active: table.active,
+    })),
+  }));
+  return { version: createHash("sha256").update(JSON.stringify(result)).digest("hex"), areas: result };
+}
+
+async function lockFloorPlan(client: PoolClient, restaurantId: string): Promise<void> {
+  await client.query(
+    "SELECT pg_advisory_xact_lock(hashtextextended($1, 0))",
+    [`admin-floor-plan:${restaurantId}`],
+  );
+}
+
+async function canEditFloorPlan(client: PoolClient, userId: string, restaurantId: string): Promise<boolean> {
+  const membership = await client.query(
+    `SELECT 1 FROM restaurant_memberships
+     WHERE user_id = $1 AND restaurant_id = $2 AND role IN ('owner', 'admin') LIMIT 1`,
+    [userId, restaurantId],
+  );
+  return membership.rowCount === 1;
+}
+
 export function createTenantStore(pool: Pool): TenantStore {
   return {
     async listRestaurantsForUser(
@@ -379,6 +475,86 @@ export function createTenantStore(pool: Pool): TenantStore {
         );
         return result.rowCount === 1;
       });
+    },
+    async getFloorPlan(userId, restaurantId) {
+      return withAuthenticatedUser(pool, userId, async (client) => {
+        if (!await canEditFloorPlan(client, userId, restaurantId)) return null;
+        await lockFloorPlan(client, restaurantId);
+        return loadFloorPlan(client, restaurantId);
+      });
+    },
+    async saveFloorPlan(userId, restaurantId, plan) {
+      try {
+        return await withAuthenticatedUser(pool, userId, async (client) => {
+          if (!await canEditFloorPlan(client, userId, restaurantId)) return null;
+          await lockFloorPlan(client, restaurantId);
+          const current = await loadFloorPlan(client, restaurantId);
+          if (current.version !== plan.version) {
+            throw new TenantStoreError(409, "Floor plan changed; reload before saving");
+          }
+          const existingAreas = new Map(current.areas.map((area) => [area.id, area]));
+          for (const area of plan.areas) {
+            const existing = area.id ? existingAreas.get(area.id.toLowerCase()) : undefined;
+            if (area.id && !existing) {
+              throw new TenantStoreError(400, "Invalid area identifier");
+            }
+            const existingTableIds = new Set(existing?.tables.map((table) => table.id));
+            if (area.tables.some((table) => table.id && !existingTableIds.has(table.id.toLowerCase()))) {
+              throw new TenantStoreError(400, "Invalid table identifier");
+            }
+          }
+          for (const area of plan.areas) {
+            let areaId = area.id;
+            if (areaId) {
+              const updated = await client.query(
+                `UPDATE dining_areas SET name = $3, online_bookable = $4
+                 WHERE id = $1 AND restaurant_id = $2`,
+                [areaId, restaurantId, area.name, area.onlineBookable],
+              );
+              if (updated.rowCount !== 1) throw new TenantStoreError(409, "Area no longer available");
+            } else {
+              const inserted = await client.query<{ id: string }>(
+                `INSERT INTO dining_areas (restaurant_id, name, online_bookable)
+                 VALUES ($1, $2, $3) RETURNING id::text`,
+                [restaurantId, area.name, area.onlineBookable],
+              );
+              areaId = inserted.rows[0].id;
+            }
+            for (const table of area.tables) {
+              const values = [areaId, table.name, table.shape, table.x, table.y, table.width,
+                table.height, table.rotation, table.minCapacity, table.standardCapacity,
+                table.maxCapacity, table.combinable, table.onlineBookable, table.active];
+              if (table.id) {
+                const updated = await client.query(
+                  `UPDATE restaurant_tables SET name = $2, shape = $3, x = $4, y = $5,
+                     width = $6, height = $7, rotation = $8, min_capacity = $9,
+                     standard_capacity = $10, max_capacity = $11, combinable = $12,
+                     online_bookable = $13, active = $14
+                   WHERE dining_area_id = $1 AND id = $15
+                     AND EXISTS (SELECT 1 FROM dining_areas a
+                                 WHERE a.id = restaurant_tables.dining_area_id AND a.restaurant_id = $16)`,
+                  [...values, table.id, restaurantId],
+                );
+                if (updated.rowCount !== 1) throw new TenantStoreError(409, "Table no longer available");
+              } else {
+                await client.query(
+                  `INSERT INTO restaurant_tables
+                     (dining_area_id, name, shape, x, y, width, height, rotation,
+                      min_capacity, standard_capacity, max_capacity, combinable, online_bookable, active)
+                   VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11, $12, $13, $14)`,
+                  values,
+                );
+              }
+            }
+          }
+          return loadFloorPlan(client, restaurantId);
+        });
+      } catch (error: unknown) {
+        if (typeof error === "object" && error !== null && "code" in error && error.code === "23505") {
+          throw new TenantStoreError(409, "An area or table name already exists");
+        }
+        throw error;
+      }
     },
     async getAvailabilityRules(userId, restaurantId) {
       return withAuthenticatedUser(pool, userId, async (client) => {

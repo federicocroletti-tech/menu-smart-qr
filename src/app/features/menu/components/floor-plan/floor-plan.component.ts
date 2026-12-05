@@ -1,6 +1,6 @@
 import { Component, EventEmitter, Input, Output } from '@angular/core';
 
-import type { FloorPlan, FloorPlanTable } from '../../../../core/services/reservation-api.service';
+import type { AvailableTableSet, FloorPlan, FloorPlanTable } from '../../../../core/services/reservation-api.service';
 import { TranslationService } from '../../../../core/services/translation.service';
 
 const VIEW_SIZE = 100;
@@ -13,19 +13,29 @@ const VIEW_SIZE = 100;
 })
 export class FloorPlanComponent {
   @Input({ required: true }) floorPlan!: FloorPlan;
+  @Input() tableSets: AvailableTableSet[] = [];
   @Input() selectedTableSetId = '';
+  @Input() readOnly = false;
   @Output() tableSetSelected = new EventEmitter<string>();
 
   readonly viewSize = VIEW_SIZE;
+  choiceTableId: string | null = null;
 
   constructor(readonly translationService: TranslationService) {}
 
   isSelectable(table: FloorPlanTable): boolean {
-    return table.tableSetId !== null;
+    return !this.readOnly && this.setsForTable(table).length > 0;
+  }
+
+  isAvailable(table: FloorPlanTable): boolean {
+    return table.status ? table.status === 'available' : this.setsForTable(table).length > 0;
   }
 
   isSelected(table: FloorPlanTable): boolean {
-    return table.tableSetId !== null && table.tableSetId === this.selectedTableSetId;
+    const selected = this.tableSets.find((set) => set.id === this.selectedTableSetId);
+    return selected
+      ? selected.tableIds.includes(table.id)
+      : table.tableSetId !== null && table.tableSetId === this.selectedTableSetId;
   }
 
   tablesOf(areaId: string): FloorPlanTable[] {
@@ -39,20 +49,46 @@ export class FloorPlanComponent {
   }
 
   ariaLabel(table: FloorPlanTable): string {
-    const state = this.translationService.translate(
-      this.isSelected(table)
-        ? 'floorTableSelected'
-        : this.isSelectable(table)
-          ? 'floorTableAvailable'
-          : 'floorTableUnavailable',
-    );
+    const state = this.translationService.translate(this.statusKey(table));
     return `${table.name}, ${table.minCapacity}–${table.maxCapacity} ${this.translationService.translate('seats')}, ${state}`;
   }
 
-  select(table: FloorPlanTable): void {
-    if (table.tableSetId) {
-      this.tableSetSelected.emit(table.tableSetId);
+  statusKey(table: FloorPlanTable): string {
+    if (this.isSelected(table)) return 'floorTableSelected';
+    switch (table.status) {
+      case 'available': return 'floorTableAvailable';
+      case 'held': return 'floorTableHeld';
+      case 'occupied': return 'floorTableOccupied';
+      case 'blocked': return 'floorTableBlocked';
+      case 'closed': return 'floorTableClosed';
+      case 'not_bookable': return 'floorTableNotBookable';
+      case 'unsuitable': return 'floorTableUnsuitable';
+      default: return this.isAvailable(table) ? 'floorTableAvailable' : 'floorTableUnavailable';
     }
+  }
+
+  setsForTable(table: FloorPlanTable): AvailableTableSet[] {
+    if (table.status && table.status !== 'available') return [];
+    return this.tableSets.filter((set) => set.tableIds.includes(table.id));
+  }
+
+  get choices(): AvailableTableSet[] {
+    return this.tableSets.filter((set) => this.choiceTableId && set.tableIds.includes(this.choiceTableId));
+  }
+
+  select(table: FloorPlanTable): void {
+    if (this.readOnly) return;
+    const sets = this.setsForTable(table);
+    if (sets.length === 1) {
+      this.chooseSet(sets[0].id);
+    } else if (sets.length > 1) {
+      this.choiceTableId = table.id;
+    }
+  }
+
+  chooseSet(id: string): void {
+    this.choiceTableId = null;
+    this.tableSetSelected.emit(id);
   }
 
   onKeydown(event: KeyboardEvent, table: FloorPlanTable): void {

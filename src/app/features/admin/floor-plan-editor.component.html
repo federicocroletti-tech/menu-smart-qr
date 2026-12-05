@@ -1,0 +1,103 @@
+<section class="floor-editor" aria-labelledby="floor-editor-title">
+  <h2 id="floor-editor-title">Aree e tavoli</h2>
+  <p>Configura le aree e i tavoli. Le modifiche sono pubblicate solo al salvataggio.
+    Passando a un altro ristorante o ricaricando perdi le modifiche non salvate.</p>
+  <p>Posizioni e dimensioni sono frazioni dell’area (0–1); la rotazione è in gradi.
+    I tavoli esistenti non vengono cancellati: disattivali se non sono più utilizzabili.</p>
+  @if (loading) { <p role="status">Caricamento planimetria...</p> }
+  @if (error) { <p class="error" role="alert">{{ error }}</p> }
+  @if (success) { <p role="status">{{ success }}</p> }
+  <button type="button" class="secondary" [disabled]="loading || saving" (click)="load()">
+    Ricarica (scarta modifiche)
+  </button>
+  @if (plan; as currentPlan) {
+    <form (ngSubmit)="save()" novalidate>
+      <fieldset [disabled]="saving">
+        @for (area of currentPlan.areas; track area.id ?? areaIndex; let areaIndex = $index) {
+          <section class="area">
+            <h3>Area {{ areaIndex + 1 }}</h3>
+            <div class="fields">
+              <label>Nome area
+                <input [(ngModel)]="area.name" [name]="'area-name-' + areaIndex" maxlength="100" required />
+              </label>
+              <label class="check">
+                <input type="checkbox" [(ngModel)]="area.onlineBookable" [name]="'area-online-' + areaIndex" />
+                Prenotabile online
+              </label>
+            </div>
+            @if (!area.id) {
+              <button type="button" class="secondary" (click)="removeNewArea(areaIndex)">Rimuovi nuova area</button>
+            }
+            <div class="preview" aria-label="Anteprima indicativa della disposizione">
+              @for (table of area.tables; track table) {
+                <span class="preview-table" [class.round]="table.shape === 'round'"
+                  [class.inactive]="!table.active"
+                  [style.left.%]="table.x * 100" [style.top.%]="table.y * 100"
+                  [style.width.%]="table.width * 100" [style.height.%]="table.height * 100"
+                  [style.transform]="'rotate(' + table.rotation + 'deg)'">{{ table.name }}</span>
+              }
+            </div>
+            @for (table of area.tables; track table.id ?? tableIndex; let tableIndex = $index) {
+              <fieldset class="table-fields">
+                <legend>Tavolo {{ tableIndex + 1 }}</legend>
+                <div class="fields">
+                  <label>Nome
+                    <input [(ngModel)]="table.name" [name]="'table-name-' + areaIndex + '-' + tableIndex" maxlength="100" required />
+                  </label>
+                  <label>Forma
+                    <select [(ngModel)]="table.shape" [name]="'shape-' + areaIndex + '-' + tableIndex">
+                      <option value="rectangular">Rettangolare</option>
+                      <option value="square">Quadrato</option>
+                      <option value="round">Rotondo</option>
+                    </select>
+                  </label>
+                  <label>Posizione X
+                    <input type="number" min="0" max="1" step="0.00001" required [(ngModel)]="table.x" [name]="'x-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label>Posizione Y
+                    <input type="number" min="0" max="1" step="0.00001" required [(ngModel)]="table.y" [name]="'y-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label>Larghezza
+                    <input type="number" min="0.00001" max="1" step="0.00001" required [(ngModel)]="table.width" [name]="'width-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label>Altezza
+                    <input type="number" min="0.00001" max="1" step="0.00001" required [(ngModel)]="table.height" [name]="'height-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label>Rotazione
+                    <input type="number" min="0" max="359" step="1" required [(ngModel)]="table.rotation" [name]="'rotation-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label>Coperti minimi
+                    <input type="number" min="1" max="100" step="1" required [(ngModel)]="table.minCapacity" [name]="'min-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label>Coperti standard
+                    <input type="number" min="1" max="100" step="1" required [(ngModel)]="table.standardCapacity" [name]="'standard-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label>Coperti massimi
+                    <input type="number" min="1" max="100" step="1" required [(ngModel)]="table.maxCapacity" [name]="'max-' + areaIndex + '-' + tableIndex" />
+                  </label>
+                  <label class="check">
+                    <input type="checkbox" [(ngModel)]="table.active" [name]="'active-' + areaIndex + '-' + tableIndex" /> Attivo
+                  </label>
+                  <label class="check">
+                    <input type="checkbox" [(ngModel)]="table.onlineBookable" [name]="'online-' + areaIndex + '-' + tableIndex" /> Prenotabile online
+                  </label>
+                  <label class="check">
+                    <input type="checkbox" [(ngModel)]="table.combinable" [name]="'combinable-' + areaIndex + '-' + tableIndex" /> Combinabile (non crea automaticamente una combinazione)
+                  </label>
+                </div>
+                @if (!table.id) {
+                  <button type="button" class="secondary" (click)="removeNewTable(area, tableIndex)">Rimuovi nuovo tavolo</button>
+                }
+              </fieldset>
+            }
+            <button type="button" class="secondary" (click)="addTable(area)">Aggiungi tavolo</button>
+          </section>
+        }
+        <div class="actions">
+          <button type="button" class="secondary" (click)="addArea()">Aggiungi area</button>
+          <button type="submit">Salva planimetria</button>
+        </div>
+      </fieldset>
+    </form>
+  }
+</section>

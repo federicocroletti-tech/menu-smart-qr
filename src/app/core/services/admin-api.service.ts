@@ -33,6 +33,35 @@ export interface AdminRestaurantTable {
   maxCapacity: number;
 }
 
+export interface AdminFloorPlanTable {
+  id?: string;
+  name: string;
+  shape: 'rectangular' | 'square' | 'round';
+  x: number;
+  y: number;
+  width: number;
+  height: number;
+  rotation: number;
+  minCapacity: number;
+  standardCapacity: number;
+  maxCapacity: number;
+  combinable: boolean;
+  onlineBookable: boolean;
+  active: boolean;
+}
+
+export interface AdminFloorPlanArea {
+  id?: string;
+  name: string;
+  onlineBookable: boolean;
+  tables: AdminFloorPlanTable[];
+}
+
+export interface AdminFloorPlan {
+  version: string;
+  areas: AdminFloorPlanArea[];
+}
+
 export interface AdminAvailabilityException {
   id: string;
   date: string;
@@ -110,6 +139,21 @@ export class AdminApiService {
   ): Observable<{ tables: AdminRestaurantTable[] }> {
     return this.http.get<{ tables: AdminRestaurantTable[] }>(
       `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/tables`,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  getFloorPlan(restaurantId: string, accessToken: string): Observable<AdminFloorPlan> {
+    return this.http.get<AdminFloorPlan>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/floor-plan`,
+      { headers: this.authorization(accessToken) },
+    );
+  }
+
+  saveFloorPlan(restaurantId: string, plan: AdminFloorPlan, accessToken: string): Observable<AdminFloorPlan> {
+    return this.http.put<AdminFloorPlan>(
+      `${this.runtimeConfig.apiV1BaseUrl}/admin/restaurants/${encodeURIComponent(restaurantId)}/floor-plan`,
+      plan,
       { headers: this.authorization(accessToken) },
     );
   }
